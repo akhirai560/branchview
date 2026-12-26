@@ -1,0 +1,33 @@
+{
+  "repositories": [
+    "gh:example/web-console",
+    "bb:example/security-api"
+  ],
+  "watch": [
+    "gh:example/web-console"
+  ],
+  "brief": [
+    "bb:example/security-api"
+  ],
+  "github_orgs": [],
+  "import_inventory": false,
+  "sessions": {
+    "discover_files": false,
+    "signals": false
+  },
+  "features": {
+    "Interactive chat": [
+      "CHAT-184",
+      "streaming card",
+      "chat widget"
+    ],
+    "Agent memory": [
+      "MEM-42",
+      "memory retrieval"
+    ]
+  },
+  "pr_only": false,
+  "ai_repositories": [
+    "gh:example/web-console"
+  ]
+}

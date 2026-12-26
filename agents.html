@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Branchview · UI review checklist</title>
+<style>
+:root{font:16px/1.55 system-ui,sans-serif;letter-spacing:-.01em;color:#1d222b;background:#fbfbfc;--dim:#586272;--line:#dfe3e8;--accent:#b13e14;--paper:#fff;--done:#126a4a}
+*{box-sizing:border-box}
+body{margin:0}
+main{width:min(830px,91%);margin:44px auto 88px}
+header{padding:8px 0 22px}
+header b{color:var(--accent);font-size:.9rem}
+h1{font-size:clamp(1.9rem,5vw,2.8rem);line-height:1.12;letter-spacing:-.045em;margin:15px 0}
+p{margin:6px 0;color:var(--dim)}
+h2{font-size:1.17rem;margin:32px 0 10px;letter-spacing:-.025em}
+form{border-bottom:1px solid var(--line)}
+label{display:flex;align-items:flex-start;gap:14px;cursor:pointer;padding:14px 4px;border-top:1px solid var(--line);break-inside:avoid}
+label span{display:block}
+label span span{color:var(--dim);font-size:.92rem;margin-top:4px}
+label:has(:checked) b{color:var(--done)}
+input{accent-color:var(--done);width:19px;height:19px;margin:3px 0 0;flex:none}
+button{border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:8px 13px;font:inherit;font-size:.88rem;cursor:pointer;color:inherit}
+nav{display:flex;align-items:center;gap:16px;padding:12px 0;border-block:1px solid var(--line)}
+output{font-weight:650;font-size:.9rem;white-space:nowrap}
+progress{flex:1;min-width:0;height:9px;accent-color:var(--done)}
+a{color:var(--accent);text-underline-offset:3px}
+li{margin-block:6px}
+:focus-visible{outline:3px solid #367dff;outline-offset:3px}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;background:#121418;color:#f3f5fa;--dim:#b4bdca;--line:#353942;--paper:#1f2229;--accent:#ff9c74;--done:#6edad2}}
+@media print{nav{display:none}main{margin:0 auto}h2{break-after:avoid}}
+</style>
+</head>
+<body>
+<main>
+<header><b>Branchview / Contributor guide</b>
+<h1>UI review checklist</h1>
+<p>Use this checklist before shipping an interface change. Start with a real task and verify the result on desktop and mobile. Mark each item after checking it. Your choices stay in this browser.</p></header>
+<nav aria-label="Checklist progress"><output aria-live="polite"></output><progress aria-label="Checks completed"></progress><button type="reset" form="checks">Reset</button></nav>
+<form id="checks">
+<h2>Purpose and hierarchy</h2>
+<label><input type="checkbox"><span><b>Identify the decision the page supports.</b><span>On Team pulse, find who is changing a feature. In Reviews, identify the PRs awaiting your input. On My work, find the next task.</span></span></label>
+<label><input type="checkbox"><span><b>Keep actions in predictable places.</b><span>Use the same sidebar, page headings, refresh control and detail drawers. Remove duplicate buttons that do the same thing.</span></span></label>
+<label><input type="checkbox"><span><b>Remove generic dashboard filler.</b><span>Cut decorative numbers, vague headlines, invented trends and greetings that push work below the fold. Open every metric to inspect the records behind it.</span></span></label>
+<label><input type="checkbox"><span><b>Use clear, specific labels.</b><span>Star a repository and filter by favourites. Quiet keeps direct requests when available. Hidden removes them. Restore a hidden repository and verify that personal cards survive.</span></span></label>
+<h2>Visual consistency</h2>
+<label><input type="checkbox"><span><b>Use the existing design tokens.</b><span>Compare typography, gutters, icon weights, borders and alignment across all six destinations. Keep related rows together and avoid unnecessary nested panels.</span></span></label>
+<label><input type="checkbox"><span><b>Give colour a purpose.</b><span>Use consistent feature colours on the work map. Pair build results and session states with text. Check ordinary text against its background in both themes.</span></span></label>
+<label><input type="checkbox"><span><b>Keep motion brief.</b><span>Trace a connection on hover and keyboard focus. With reduced motion enabled, the same relationships must remain visible without movement.</span></span></label>
+<label><input type="checkbox"><span><b>Use representative data.</b><span>Try initials, an illustration and a permitted photo. Check a long repo name, an unbroken branch name, a ten-PR feature and an empty snapshot. Open details to recover any shortened text.</span></span></label>
+<h2>Behaviour and recovery</h2>
+<label><input type="checkbox"><span><b>Follow each control through to its result.</b><span>Try map and list views, expand and restore, source and date filters, search, build status filters, and navigation back to a feature.</span></span></label>
+<label><input type="checkbox"><span><b>Verify counts against the active scope.</b><span>Change the time range and provider. Check chart values, map labels and feed counts. Personal assignments stay independent of the activity filters.</span></span></label>
+<label><input type="checkbox"><span><b>Handle waiting, empty and failure states.</b><span>Check a first run without a configuration, an empty search, an unavailable provider and a stale board version. Give a practical recovery action.</span></span></label>
+<label><input type="checkbox"><span><b>Protect personal work.</b><span>Create a task, move it, reload, edit it and cancel a removal. Confirm that completing a coding turn leaves the linked task under user control.</span></span></label>
+<label><input type="checkbox"><span><b>Separate sample data and real activity.</b><span>Identify the workspace and last refresh. Do not imply an active sync, a connected AI provider or a completed action without evidence.</span></span></label>
+<label><input type="checkbox"><span><b>Keep optional access explicit.</b><span>Verify the default starts with manual refresh and no AI requests. Check PR-only mode skips commits and builds. Avatar generation should use only the typed description and keep uploaded photos local.</span></span></label>
+<h2>Connections, privacy and scale</h2>
+<label><input type="checkbox"><span><b>Make model access understandable.</b><span>Start with AI off. Check the sample, manual grouping, approved chat and configured API paths. Keep credential entry out of the browser. A configured endpoint needs a successful sample before showing Verified.</span></span></label>
+<label><input type="checkbox"><span><b>Review exactly what leaves the host.</b><span>Compare a preview with the test server request. Confirm aliases, opt-in fields, excluded repositories and the model destination. Ensure that previewing, cancelling and cache hits never trigger a model call.</span></span></label>
+<label><input type="checkbox"><span><b>Make stale information visible.</b><span>Restart the host or refresh another tab during analysis. Show how to recover without losing unsaved work. A stale preview must never generate a fresh paid request.</span></span></label>
+<label><input type="checkbox"><span><b>Give the reader control over results.</b><span>Try a malformed reply, a reply for a different batch and a duplicate ID. Verify the original map stays intact. Split a PR, rename a feature, apply, undo, save on this device and forget it.</span></span></label>
+<label><input type="checkbox"><span><b>Check the busy workspace.</b><span>Use 500 repos, 25 tracked, 3,750 PRs and a one-row final page. Inspect favourites and filtered lists. Hiding a repo must also hide related summaries, search hits and assignments.</span></span></label>
+<label><input type="checkbox"><span><b>Preserve work across devices.</b><span>Save simultaneous changes to two cards, then to the same card. Check merge choices and a failed save. Keep notes and session URLs out of a standup draft. Confirm a paired phone cannot trigger an AI request.</span></span></label>
+<label><input type="checkbox"><span><b>Explain cost and partial data.</b><span>Simulate a rate limit, an unavailable provider and a paused model budget. Keep read-only status, count of loaded feeds and request estimates distinct. Explain how to retry without hiding errors.</span></span></label>
+<h2>Keyboard, touch and screen size</h2>
+<label><input type="checkbox"><span><b>Complete a flow without a mouse.</b><span>Open search with Ctrl K or Command K, navigate with the arrow keys, select with Enter, and close with Escape. Check focus after every transition.</span></span></label>
+<label><input type="checkbox"><span><b>Name every interactive element.</b><span>Check icon controls, menu choices, fields and the selected view in the accessibility tree. Keep visible focus clear of fixed headers and bottom navigation.</span></span></label>
+<label><input type="checkbox"><span><b>Make touch actions practical.</b><span>Check the size and spacing of adjacent targets. Offer a stage menu for moving cards and a list view for the map. Never require dragging or hovering.</span></span></label>
+<label><input type="checkbox"><span><b>Test small screens and magnification.</b><span>Inspect 320, 390 and 590 CSS pixels, a laptop and a wide desktop. Check browser zoom, modal scrolling, long labels, the menu and saved links.</span></span></label>
+<h2>Repository rules</h2>
+<label><input type="checkbox"><span><b>Keep source files free of code comments.</b><span>Use descriptive names and small functions. Put setup instructions in the README and interface guidance in this file. Preserve license files.</span></span></label>
+<label><input type="checkbox"><span><b>Check the release package.</b><span>Run the tests against the extracted archive. Exclude credentials, personal data, temporary previews and local inventory. Keep the hosted demo private.</span></span></label>
+<h2>Upgrades and backups</h2>
+<label><input type="checkbox"><span><b>Upgrade a populated workspace.</b><span>Start from an older installation with saved cards, notes, favourites and repo settings. Upgrade in a different folder, then verify the values and original files. Repeat and check that the second start creates no duplicate backup.</span></span></label>
+<label><input type="checkbox"><span><b>Rehearse recovery.</b><span>Verify a ZIP, recover into a separate folder and compare the board. Confirm that a damaged archive, a newer data format and a nonempty destination cannot replace existing data.</span></span></label>
+<label><input type="checkbox"><span><b>Check the browser separately.</b><span>Export preferences, preview them and preserve a second copy before restoring. Confirm demo cards cannot replace a local board and that scheduled refresh returns to Manual.</span></span></label>
+</form>
+<h2>Design references</h2>
+<p>This checklist adapts the following guidance to Branchview. A checked item records a manual review, not a certification.</p>
+<ul>
+<li><a href="https://www.nngroup.com/articles/vague-prototyping/">Nielsen Norman Group on common AI prototyping mistakes</a></li>
+<li><a href="https://vercel.com/design/guidelines">Vercel Web Interface Guidelines</a></li>
+<li><a href="https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum">W3C guidance on minimum target size</a></li>
+<li><a href="https://linear.app/now/how-we-redesigned-the-linear-ui">Linear’s interface redesign</a></li>
+<li><a href="https://ui.shadcn.com/blocks/sidebar">shadcn/ui sidebar patterns</a> and <a href="https://ui.shadcn.com/docs/components/command">command menus</a></li>
+<li><a href="https://magicui.design/docs/components/animated-beam">Magic UI connection effects</a></li>
+</ul>
+</main>
+<script>
+const inputs=[...document.querySelectorAll('input')]
+const form=document.querySelector('form')
+const key='branchview.ui.checks.3'
+try{const saved=JSON.parse(localStorage.getItem(key)||'[]');inputs.forEach((box,i)=>box.checked=!!saved[i])}catch{}
+function update(){
+ const n=inputs.filter(box=>box.checked).length
+ const bar=document.querySelector('progress')
+ bar.max=inputs.length
+ bar.value=n
+ document.querySelector('output').textContent=n+' of '+inputs.length+' checked'
+ try{localStorage.setItem(key,JSON.stringify(inputs.map(box=>box.checked)))}catch{}
+}
+form.oninput=update
+form.onreset=e=>{e.preventDefault();inputs.forEach(box=>box.checked=false);update()}
+update()
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+config.json
+.env*
+__pycache__/
+*.pyc
+.DS_Store
+inventory.json
+*.key
+*.pem
+
+local-repos.json
+board.json
+storage.json
+backups/
+signals/
+.branchview-settings-import/
