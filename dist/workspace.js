@@ -65,7 +65,7 @@ function connections(){
   const scope=providerIds(src).length
   const auth=live?(details[src]?'Credential present':'No credential'):'Demo'
   const description=[label(scope,'tracked repo'),auth,stats&&!isStale()&&!refreshFailed&&!staleHost?stats.succeeded+' of '+stats.attempted+' feeds loaded':''].filter(Boolean).join(' · ')
-  return connectionRow(src,sources[src],description,...connectionLabel(src))
+  return connectionRow(src,src==='bb'&&live&&canAdd&&!details.bb?'Connect Bitbucket':sources[src],description,...connectionLabel(src))
  }).join('')
  const sessionOn=details.files||details.signals
  const services=connectionRow('sessions','Claude Code & Codex',live?(sessionOn?[details.signals?'Hook events':'',details.files?'File metadata':''].filter(Boolean).join(' · '):'Session discovery is off'):'Example sessions',live?(sessionOn?label(sessions.length,'session'):'Off'):'Sample data',sessionOn?'good':'idle')+
@@ -87,7 +87,50 @@ function connections(){
  ${action('demo',ic('clock',16)+'Refresh settings','outline wide')}
  </div></aside></div>`
 }
+function bitbucketPanel(){
+ return `<form id="bitbucketForm" class="pad connecthelp" autocomplete="off">
+ <h3>${ic('bb',22)}Connect Bitbucket Cloud</h3>
+ <label>Repository or workspace URL<input id="bbUrl" type="url" required maxlength="280" spellcheck="false" placeholder="https://bitbucket.org/team/repo"></label>
+ <p>A workspace URL adds up to 25 recently updated repositories. Available tracking slots fill first.</p>
+ <label>Access token<input id="bbToken" type="password" required maxlength="4096" autocomplete="off" spellcheck="false" placeholder="Paste a read-only token"></label>
+ <p>Allow read access to repositories and pull requests, plus pipelines for builds. Your token stays in memory until you quit Branchview. Repository names are saved locally.</p>
+ <p id="bbResult" role="status" aria-live="polite"></p>
+ <button class="primary" type="submit">Connect and refresh</button>
+ </form>`
+}
+async function connectBitbucket(form){
+ const button=form.querySelector('button'),msg=form.querySelector('#bbResult')
+ if(button.disabled)return
+ if(busy||delayed){msg.textContent='Wait for the current refresh to finish.';return}
+ const field=form.querySelector('#bbToken')
+ const body=JSON.stringify({revision:catalogRevision,url:form.querySelector('#bbUrl').value.trim(),token:field.value.trim()})
+ field.value=''
+ button.disabled=true
+ msg.textContent='Checking access with Bitbucket…'
+ try{
+  const response=await fetch('/bitbucket/connect',{method:'POST',cache:'no-store',redirect:'error',headers:hostHeaders(),body})
+  if(response.status===412)hostChanged()
+  const meta=await response.json()
+  if(!response.ok){msg.textContent=meta.error||'Could not connect. Check access and try again.';return}
+  applyCatalog(meta)
+  const selected=new Set(meta.connected)
+  let quiet=0
+  repos.forEach((_,i)=>{
+   if(!selected.has(repoKey(i).toLowerCase())||tracking(scopes[i]))return
+   if(scopes[i]!=='hidden'&&tracked()<25)scopes[i]='brief'
+   else quiet++
+  })
+  const saved=saveScopes()
+  const note='Connected to '+label(selected.size,'repository')+'.'+(meta.more?' Showing the first 25.':'')+(quiet?' '+quiet+' untracked. Manage tracking in Repositories.':'')+(saved?'':' Tracking changes last until reload.')
+  msg.textContent=note
+  render()
+  if(form.isConnected&&!quiet&&!meta.more&&saved)panel.close()
+  await refresh()
+ }catch{msg.textContent='Could not connect. Reload Branchview and try again.'}
+ finally{button.disabled=false}
+}
 function instructions(src){
+ if(src==='bb'&&live&&canAdd)return bitbucketPanel()
  const generic='<p>Run <code>python3 branchview.py --doctor</code> to inspect settings without contacting providers. Restart after changing environment variables or config.json in the data folder.</p>'
  if(src==='gh'||src==='bb'){
   const gh=src==='gh'

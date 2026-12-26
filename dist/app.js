@@ -498,7 +498,7 @@ function show(cmd,again=false){
  if(cmd==='setup:updates')showBackupStatus()
  panel.scrollTop=0;if(focus)$(focus).focus();else $('#drawer .cardtop button')?.focus({preventScroll:true})
 }
-panel.addEventListener('close',()=>{if(!panel.open){stack=[];panelTrail=[];analysis=null;applyDelayed()}})
+panel.addEventListener('close',()=>{if(!panel.open){const token=$('#bbToken');if(token)token.value='';stack=[];panelTrail=[];analysis=null;applyDelayed()}})
 panel.onclick=e=>{const r=panel.getBoundingClientRect();if(e.target===panel&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))panel.close()}
 panel.oninput=e=>{
  if(['sessionUrl','url'].includes(e.target.id))e.target.setCustomValidity('')
@@ -517,6 +517,7 @@ function searchItems(q){
 panel.onsubmit=e=>{
  e.preventDefault()
  if(e.target.id==='manualForm'){manualGrouping();return}
+ if(e.target.id==='bitbucketForm'){connectBitbucket(e.target);return}
  if(e.target.id==='addReposForm'){addRepositories(e.target);return}
  if(e.target.id==='resolveCards'){resolveCards(e.target);return}
  const name=$('#name').value.trim()

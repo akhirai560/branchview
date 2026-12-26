@@ -7,7 +7,7 @@ import secrets
 from backups import create_backup,verify_backup
 from session_hook import write_private
 
-VERSION='0.5.0'
+VERSION='0.5.1'
 SCHEMA=1
 MARKER='storage.json'
 ARCHIVE=re.compile(r'Branchview-[0-9TZ]+-[a-f0-9]{10}\.zip')

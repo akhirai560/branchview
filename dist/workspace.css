@@ -194,3 +194,7 @@ summary:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 .backupcard h3{margin-top:0}
 .backupcard p{font-size:.865rem}
 #backupStatus{margin-bottom:0}
+#bitbucketForm label{display:block;margin-top:18px;font-weight:600}
+#bitbucketForm input{display:block;width:100%;box-sizing:border-box;padding:12px;margin-top:7px;font:inherit;font-weight:400;color:inherit;background:var(--tint);border:1px solid var(--line);border-radius:8px}
+#bbResult:empty{display:none}
+#bbResult{padding:12px;background:var(--tint);border-radius:8px}
