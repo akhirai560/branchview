@@ -4,7 +4,7 @@
 
 Ten pull requests across two repositories might be one feature. Branchview puts them on one map with the people working on them, the builds behind them and the reviews waiting for you.
 
-[Quick start](#quick-start) · [Connect repositories](docs/guide.md#connect-a-repository) · [Company AI](docs/guide.md#grouping-and-company-ai) · [Updates and backups](#updating-branchview) · [User guide](docs/guide.md) · [MIT](LICENSE)
+[Quick start](#quick-start) · [Copy setup prompt](#copy-paste-setup-prompt) · [Connect repositories](#connect-github-or-bitbucket) · [Company AI](docs/guide.md#grouping-and-company-ai) · [Updates and backups](#updating-branchview) · [User guide](docs/guide.md) · [MIT](LICENSE)
 
 ![Team pulse with six contributors and four features. Interactive chat groups ten pull requests across two repositories.](docs/team-pulse.jpg)
 
@@ -12,25 +12,86 @@ Ten pull requests across two repositories might be one feature. Branchview puts 
 
 ## Quick start
 
-**Apple silicon Mac** — [Download the macOS preview](https://github.com/akhirai560/branchview/releases/tag/v0.5.3-macos.1) for macOS 13 or later. Drag Branchview into Applications and open it. Python is included. Quit from the Dock to stop the server. This preview is ad hoc signed and unnotarized, so macOS may block it. [Build instructions](macos/README.md).
+### Run from Terminal on a Mac
 
-Branchview runs on your computer with Python 3.10 or later and a modern browser. It uses the Python standard library. No package installation, cloud account or API key is required to start.
+You need Git and Python 3.10 or newer. Branchview uses the Python standard library. Check with `python3 --version`. On a managed Mac, use your organization’s approved tools and policies.
+
+For a fresh installation, paste this into Terminal. It uses the 0.5.4 preview so the launcher is available even before the changes reach the default branch.
 
 ```sh
-git clone https://github.com/akhirai560/branchview.git
-cd branchview
-python3 branchview.py
+git clone --branch v0.5.4-macos.1 https://github.com/akhirai560/branchview.git "$HOME/branchview" &&
+cd "$HOME/branchview" &&
+./branchview
 ```
 
-If you downloaded a ZIP, extract it and run the last command from the folder containing `branchview.py`.
+**Already cloned?** Keep your existing folder. If it contains the launcher, run `./branchview` there. Otherwise follow [Updating Branchview](#updating-branchview). If an older copy is running in the Dock, quit it first.
 
-The app opens **My work** at [127.0.0.1:8765](http://127.0.0.1:8765/). Leave the terminal running and press Ctrl+C to stop. Use `--no-browser` to start without opening a tab.
+The command opens [My work](http://127.0.0.1:8765/). Close Terminal whenever you like. macOS supervises the server for this login session and relaunches it if it exits unexpectedly. It stops at logout or restart. There is no login item. **After a restart**, run this from any folder if you used the location above.
 
-**Want to explore first?** Open `dist/index.html` directly in a browser. The demo includes 500 fictional repos, 25 active examples and a populated board. It uses separate browser storage and makes no provider requests.
+```sh
+~/branchview/branchview
+```
+
+| From the project folder | What it does |
+| --- | --- |
+| `./branchview` | Start if needed and open the dashboard |
+| `./branchview start` | Start without opening a browser |
+| `./branchview status` | Check whether the server is running |
+| `./branchview restart` | Restart the background job |
+| `./branchview stop` | Stop the background job |
+| `./branchview logs` | Show recent server messages |
+
+If the status says **Running separately**, quit that Dock app or stop its foreground process with Ctrl+C before starting a background session. The launcher leaves other processes alone. It accepts an absolute `BV_HOME` for a custom workspace. For other exported `BV_*` settings, run `python3 branchview.py` in the foreground.
+
+### Copy-paste setup prompt
+
+Paste this into **Claude Code** or **OpenAI Codex** with local Terminal access on the Mac where you want Branchview to run. Enter credentials yourself in the dashboard.
+
+```text
+Set up Branchview on this Mac and start it for the current login session.
+Use https://github.com/akhirai560/branchview.git at tag v0.5.4-macos.1.
+Check Git and Python 3.10+ first. Follow this Mac’s IT policies. If a
+required tool is missing, tell me what I need. Do not use sudo, disable
+macOS protections, create a login item or change my shell profile.
+
+Reuse my existing checkout if it has the launcher. Otherwise clone the
+tag into ~/branchview or a new unused folder. Preserve local edits,
+existing data and settings. Check port 8765 before starting. If an older
+app or another service owns it, explain what to close and leave it alone.
+
+From the checkout run ./branchview, then ./branchview status. Verify that
+http://127.0.0.1:8765/ serves Branchview and open the dashboard if needed.
+Show me Connections and let me enter my GitHub or Bitbucket URL and token
+myself with Remember connection checked. Never request or read my token,
+put it in a command or file, or inspect my Keychain. Do not enable AI,
+phone access or other optional integrations.
+
+Tell me the exact commands for reopening after reboot, checking status
+and stopping the server, using the actual installation path.
+```
+
+### Connect GitHub or Bitbucket
+
+Open **Connections** in the local dashboard and choose your provider. Use a read-only token with access to the intended repository.
+
+| Choose | URL to paste | Read permissions |
+| --- | --- | --- |
+| **Connect GitHub** | `https://github.com/owner/repo` | Pull requests, Contents and Actions |
+| **Connect Bitbucket** | `https://bitbucket.org/team/repo` or `https://bitbucket.org/team` | Repositories, pull requests and pipelines |
+
+Paste the token in the masked field, leave **Remember connection** checked and click **Connect and refresh**. Bitbucket workspace URLs import up to 25 recent repositories. For public repositories without a token, use **Add repositories**.
+
+On macOS, the app and Python server can save connections in your local login Keychain. No Apple Account is required. Use the same Mac user and workspace after restart. You may need to approve Keychain access after switching builds or Python versions. Choose **Change token** if access expires, or **Disconnect** to forget a credential. If Keychain is unavailable, session-only tokens expire from memory when the server exits. Keep tokens out of chat, terminal commands and repository files.
+
+### Other ways to run
+
+- **Apple silicon Mac** — [Download the macOS preview](https://github.com/akhirai560/branchview/releases/tag/v0.5.4-macos.1) for macOS 13 or later. Drag Branchview into Applications. Python is included. Launch from the Dock or run `/Applications/Branchview.app/Contents/Resources/branchview` in Terminal. The preview is ad hoc signed and unnotarized, so macOS may block it. [Build instructions](macos/README.md).
+- **Foreground or other platforms** — From the extracted source folder run `python3 branchview.py` (Windows users can use `py branchview.py`). Keep Terminal open and press Ctrl+C to stop. Add `--no-browser` to skip opening a tab.
+- **Demo** — Open `dist/index.html` in a browser to explore fictional activity. The demo uses separate browser storage and makes no provider requests.
 
 ## A first morning with Branchview
 
-1. **Choose your repos.** For Bitbucket Cloud, open **Connections → Connect Bitbucket**, enter your repository or workspace URL and a read-only token, then choose **Connect and refresh**. In the Mac app, leave **Remember connection** checked to store the token in macOS Keychain and refresh tracked activity on launch. For GitHub, paste a URL in **Connections → Add repositories**. Configure [read access](docs/guide.md#connect-a-repository) on the host for private repos.
+1. **Choose your repos.** [Connect a provider](#connect-github-or-bitbucket) or add public repository URLs under **Connections → Add repositories**.
 2. **Cut down the noise.** Watch the UI repo you maintain, pick Brief only for the API team and hide experimental repos. Watch and Brief share 25 tracking slots. [Import a larger inventory](docs/guide.md#keep-500-repositories-manageable) without cloning the code.
 3. **Refresh when ready.** Manual is the default. Choose 10, 30 or 60 minutes for scheduled updates while your tab is visible. Open **Team pulse** to see features, contributors and failed builds.
 4. **Plan your day.** Find assigned reviews under **Reviews → For me**. Add a PR to **My work**, set a due date and move it between To do, In progress, Needs me and Done. Choose **Add subcard** to break a task into smaller cards, or paste one title per line under **Add subcards** in the editor. Draft a standup update from the board.
@@ -53,17 +114,16 @@ AI is optional. See [repository permissions, data sharing and request limits](do
 
 ## Updating Branchview
 
-Version **0.5.3** stores your board and repository settings in `~/.branchview` by default. If you use `BV_HOME`, keep the same absolute path. Browser preferences, avatars and saved groups have a separate export.
+Version **0.5.4** stores your board and repository settings in `~/.branchview` by default. If you use `BV_HOME`, keep the same absolute path. Browser preferences, avatars and saved groups have a separate export.
 
 1. Save pending edits. In **Connections → Updates and backups**, create a workspace ZIP and download the browser backup on each device. Keep these unencrypted files private.
-2. Stop the host. For a clean Git checkout, run the following commands from the project folder. For a ZIP installation, extract the new release separately and skip the Git command.
+2. Stop the background job with `./branchview stop`, quit the Dock app or press Ctrl+C in a foreground Terminal. Check `git status` before updating. Preserve any edits. For the pinned preview, run `git fetch --tags` then `git switch --detach v0.5.4-macos.1` in a clean checkout, substituting a newer release tag when available. For a checkout tracking main, use `git pull --ff-only` instead. For a ZIP, extract separately. Then check the workspace.
 
    ```sh
-   git pull --ff-only
    python3 branchview.py --doctor
    ```
 
-3. Check the reported workspace, card count and repository count. Start with `python3 branchview.py`, reload your tabs and verify the board before removing the previous version.
+3. Check the reported workspace, card count and repository count. Start with `./branchview` on macOS or `python3 branchview.py` elsewhere, reload your tabs and verify the board before removing the previous version.
 
 On a version change, Branchview verifies a backup of existing workspace data before recording the new version. If your previous installation stored settings beside the code, follow the [v3 or v4 migration instructions](docs/guide.md#first-upgrade-from-v3-or-v4) first. See [backup and recovery](docs/guide.md#backup-and-recovery) to restore into a separate directory.
 

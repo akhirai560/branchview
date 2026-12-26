@@ -1,0 +1,113 @@
+#!/bin/zsh -f
+# Session-only macOS launcher. No login item or persistent LaunchAgent.
+set -u
+umask 077
+root=${0:A:h}
+label=com.akhirai560.branchview.session
+port=8765
+url="http://127.0.0.1:$port/"
+logs="$HOME/Library/Logs/Branchview"
+log="$logs/server.log"
+cmd=${1:-open}
+
+fail() { print -u2 -r -- "$1"; exit 1; }
+registered() { /bin/launchctl list "$label" >/dev/null 2>&1; }
+listening() { /usr/sbin/lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1; }
+ready() {
+  /usr/bin/curl --noproxy '*' -fsS --max-time 1 "${url}local.js" 2>/dev/null |
+    /usr/bin/grep -qx 'window.LOCAL_BRANCHVIEW=true'
+}
+managed_pid() {
+  /bin/launchctl list "$label" 2>/dev/null | /usr/bin/awk -F ' = ' '/"PID" = /{print $2+0}'
+}
+owns_port() {
+  local pid=$(managed_pid)
+  [[ -n "$pid" ]] && /usr/sbin/lsof -nP -a -p "$pid" -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1
+}
+stop_job() {
+  if ! registered; then
+    if ready; then fail 'Branchview is running separately. Quit its Dock app or stop its original terminal first.'; fi
+    print 'Branchview is already stopped.'
+    return
+  fi
+  local pid=$(managed_pid)
+  /bin/launchctl remove "$label" || fail 'Could not stop the Branchview session.'
+  for i in {1..60}; do
+    if ! registered && { [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null; }; then
+      print 'Branchview stopped.'
+      return
+    fi
+    sleep 0.1
+  done
+  fail 'Shutdown is still in progress. Check branchview status.'
+}
+case "$cmd" in
+  status)
+    if ready; then
+      if owns_port; then print "Running in background · $url"
+      else print "Running separately · $url"; fi
+    elif registered; then print 'Starting or recovering. Check branchview logs.'
+    elif listening; then fail "Another service is using port $port."
+    else print 'Branchview is stopped.'; fi
+    exit 0 ;;
+  logs) [[ -f "$log" ]] && /usr/bin/tail -50 "$log" || print 'No logs yet.'; exit 0 ;;
+  stop) stop_job; exit 0 ;;
+  restart) stop_job ;;
+  open|start) ;;
+  help|-h|--help) print 'branchview [open | start | status | stop | restart | logs]
+  open (default) starts if needed and opens your browser.
+  start and restart run in the background without opening a browser.
+  The job ends at logout or restart.'; exit 0 ;;
+  *) fail 'Unknown command. Run branchview help.' ;;
+esac
+
+created=0
+if ! ready && ! registered; then
+  listening && fail "Port $port is occupied. No service was started."
+  typeset -a server
+  if [[ -f "$root/branchview.py" ]]; then
+    py=$(command -v python3) || fail 'Python 3.10 or newer is required.'
+    "$py" -I -c 'import sys;sys.exit(sys.version_info < (3,10))' || fail 'Use Python 3.10 or newer.'
+    server=("$py" -E -s -u "$root/branchview.py")
+  else
+    for app in "$root/Branchview.app" "$root/../.." "$HOME/Applications/Branchview.app" "/Applications/Branchview.app"; do
+      if [[ -x "$app/Contents/MacOS/BranchviewServer" ]]; then
+        server=("${app:A}/Contents/MacOS/BranchviewServer")
+        break
+      fi
+    done
+    (( ${#server} )) || fail 'Place the launcher beside Branchview.app or branchview.py.'
+  fi
+  for variable in ${(k)parameters}; do
+    if [[ "$variable" == BV_* && "$variable" != BV_HOME && "${parameters[$variable]}" == *export* ]]; then
+      fail "Your shell has $variable set. For shell-based settings, use python3 branchview.py in the foreground."
+    fi
+  done
+  [[ -z "${BV_HOME:-}" || "$BV_HOME" == /* ]] || fail 'BV_HOME must be an absolute path.'
+  /bin/mkdir -p "$logs" || fail 'Could not create the log folder.'
+  [[ ! -L "$log" ]] || fail 'Use a regular log file.'
+  if [[ -f "$log" ]] && (( $(/usr/bin/stat -f %z "$log") > 2097152 )); then
+    /bin/mv -f "$log" "$log.previous" || fail 'Could not rotate the log.'
+  fi
+  : >> "$log" || fail 'Could not create server log.'
+  /bin/chmod 600 "$log" || fail 'Could not protect the server log.'
+  /bin/launchctl submit -l "$label" -o "$log" -e "$log" -- /usr/bin/env "BV_HOME=${BV_HOME:-$HOME/.branchview}" "${server[@]}" --no-browser || fail 'Could not start the macOS background job.'
+  created=1
+fi
+for i in {1..60}; do
+  if ready; then
+    if owns_port; then
+      print "Branchview is running in the background · $url"
+    elif (( created )); then
+      /bin/launchctl remove "$label" 2>/dev/null
+      fail 'Another instance started first. Run branchview status.'
+    else
+      print "Branchview is already running separately · $url"
+    fi
+    if [[ "$cmd" == open ]]; then /usr/bin/open "$url" || fail "Open $url in your browser."; fi
+    exit 0
+  fi
+  sleep 0.15
+done
+if (( created )); then /bin/launchctl remove "$label" 2>/dev/null; fi
+fail "Branchview did not start. Check $log"

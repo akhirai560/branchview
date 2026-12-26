@@ -1,15 +1,43 @@
-"""Session-only Bitbucket Cloud credentials scoped to verified repositories."""
+"""GitHub and Bitbucket Cloud credentials scoped to verified repositories."""
 import re
 from urllib.error import HTTPError
 
 from workspace import REPO
 
 URL = re.compile(r'https://bitbucket\.org/([a-z0-9_-][a-z0-9_.-]*)(?:/([a-z0-9_.-]+))?/?', re.I)
+GITHUB_URL = re.compile(r'https://github\.com/([a-z0-9_-][a-z0-9_.-]*)/([a-z0-9_.-]+)/?', re.I | re.ASCII)
 BASE = 'https://api.bitbucket.org/2.0/repositories/'
 
 
 class ConnectionIssue(Exception):
     pass
+
+
+def verify_github(payload, request):
+    url, token = payload.get('url'), payload.get('token')
+    match = GITHUB_URL.fullmatch(url.strip()) if isinstance(url, str) and len(url) <= 280 else None
+    if not match:
+        raise ConnectionIssue('Use https://github.com/owner/repository.')
+    name = '/'.join(match.groups()).lower().removesuffix('.git')
+    if not REPO.fullmatch('gh:' + name) or len(name) > 253:
+        raise ConnectionIssue('Check the repository URL.')
+    if not isinstance(token, str) or not re.fullmatch(r'[!-~]{1,4096}', token):
+        raise ConnectionIssue('Paste just the token without spaces or a Bearer prefix.')
+    try:
+        result = request('https://api.github.com/repos/' + name + '/pulls?per_page=1',
+                         {'Authorization': 'Bearer ' + token})
+        if not isinstance(result, list):
+            raise ValueError()
+        return [name], token, False
+    except HTTPError as exc:
+        raise ConnectionIssue({
+            401: 'GitHub rejected the token. Check whether it expired.',
+            403: 'Check pull request read permissions, organization approval and API limits.',
+            404: 'Check the GitHub URL and token access to this repository.',
+            429: 'GitHub rate limit reached. Try again later.'
+        }.get(exc.code, 'GitHub could not verify access. Try again later.')) from None
+    except (ValueError, OSError, TypeError):
+        raise ConnectionIssue('Could not verify GitHub access. Check your network and try again.') from None
 
 
 def verify(payload, request):
@@ -53,8 +81,9 @@ def verify(payload, request):
 
 class Connections:
     """One record per URL. A repo belongs to at most one credential."""
-    def __init__(self, store=None):
+    def __init__(self, store=None, provider="bb"):
         self.store = store
+        pattern = GITHUB_URL if provider == "gh" else URL
         self.records = {}
         self.locked = False
         if store:
@@ -63,8 +92,8 @@ class Connections:
                 if not isinstance(saved, dict):
                     raise ValueError()
                 for key, row in saved.items():
-                    if (not URL.fullmatch(key) or not isinstance(row['names'], list)
-                            or not all(REPO.fullmatch('bb:' + n) for n in row['names'])
+                    if (not pattern.fullmatch(key) or row.get('remember') is not True or not isinstance(row['names'], list)
+                            or not all(REPO.fullmatch(provider + ':' + n) for n in row['names'])
                             or not re.fullmatch(r'[!-~]{1,4096}', row['token'])):
                         raise ValueError()
                 self.records = saved
@@ -80,7 +109,7 @@ class Connections:
         return {name: row['token'] for row in self.records.values() for name in row['names']}
 
     def change(self, url, names=(), token=None, remember=False):
-        if self.locked or (remember and not self.store):
+        if remember and (self.locked or not self.store):
             raise ConnectionIssue('Keychain unavailable. Unlock your login keychain and reopen Branchview.')
         updated = {}
         for key, row in self.records.items():

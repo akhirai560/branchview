@@ -1,5 +1,5 @@
 import base64
-import bitbucket_connect
+import provider_connections
 import ai_gateway
 import briefing
 import datetime as dt
@@ -73,7 +73,8 @@ def request(url, headers, body=None):
 PROVIDERS={'gh':('GitHub','api.github.com'),'bb':('Bitbucket','api.bitbucket.org')}
 PAUSE_LOCK=Lock()
 PAUSED={}
-BB_CONNECTIONS=bitbucket_connect.Connections()
+BB_CONNECTIONS=provider_connections.Connections()
+GH_CONNECTIONS=provider_connections.Connections(provider="gh")
 
 
 class FeedError(Exception):
@@ -121,6 +122,8 @@ def provider_read(src,url,headers,label):
         with exc:
             response_headers=exc.headers or {}
             if exc.code==401:
+                if src=='gh' and GH_CONNECTIONS.records:
+                    raise FeedError(label+' · Check token access in Connections → GitHub.') from None
                 if src=='bb' and headers.get('Authorization','').startswith('Bearer '):
                     raise FeedError(label+' · Reconnect this repository in Connections → Bitbucket.') from None
                 pause_feeds(src,'Credentials rejected. Check your token and restart Branchview.')
@@ -141,7 +144,7 @@ def provider_read(src,url,headers,label):
 
 def feeds(src, name):
     if src == 'gh':
-        token = env('BV_GITHUB_TOKEN')
+        token = GH_CONNECTIONS.tokens().get(name.lower()) or env('BV_GITHUB_TOKEN')
         h = {'Authorization':'Bearer '+token} if token else {}
         base = 'https://api.github.com/repos/'+name
         return h, {
@@ -389,13 +392,14 @@ def catalog(config,local=True):
                   autoBlocked=False,descriptions=False)
         eligible=[]
     configured=ai['grouping']['ready']
-    details=dict(gh=bool(env('BV_GITHUB_TOKEN')),bb=bool(BB_CONNECTIONS.records or env('BV_BITBUCKET_TOKEN') and env('BV_BITBUCKET_EMAIL')),
+    details=dict(gh=bool(GH_CONNECTIONS.records or env('BV_GITHUB_TOKEN')),bb=bool(BB_CONNECTIONS.records or env('BV_BITBUCKET_TOKEN') and env('BV_BITBUCKET_EMAIL')),
                  githubPersonal=bool(env('BV_GITHUB_LOGIN')),bitbucketPersonal=bool(env('BV_BITBUCKET_UUID')),
                  searches=len(set(config.get('github_orgs',[]))),
                  files=settings.get('discover_files') is True,signals=settings.get('signals') is True,
                  models=local and env('BV_AI','off')!='off' and not configured,descriptions=ai['descriptions'])
     if local:
         details['bitbucket']=BB_CONNECTIONS.public()
+        details['github']=GH_CONNECTIONS.public()
     return dict(host=HOST_INSTANCE,revision=catalog_id(specs),connections=details,aiSettings=ai,eligible=eligible,prOnly=config.get('pr_only') is True,
                 repos=[spec.split(':')[::-1] for spec in specs],
                 recent=config.get('_recent',[]),
@@ -727,7 +731,7 @@ class Handler(BaseHTTPRequestHandler):
         global config
         if not self.permitted():
             return
-        if self.path not in ('/bitbucket/connect','/bitbucket/disconnect','/backup','/board','/avatar','/repositories','/ai/test','/ai/preview','/ai/run') or self.headers.get('X-Branchview')!='1':
+        if self.path not in ('/github/connect','/github/disconnect','/bitbucket/connect','/bitbucket/disconnect','/backup','/board','/avatar','/repositories','/ai/test','/ai/preview','/ai/run') or self.headers.get('X-Branchview')!='1':
             return self.send_error(403)
         if not self.headers.get('X-Branchview-Host'):
             return self.respond(dict(error='Reload this tab after updating Branchview.'),code=412)
@@ -735,14 +739,17 @@ class Handler(BaseHTTPRequestHandler):
             n=int(self.headers.get('Content-Length',0))
         except ValueError:
             return self.send_error(400)
-        if self.path in ('/bitbucket/connect','/bitbucket/disconnect'):
+        if self.path in ('/github/connect','/github/disconnect','/bitbucket/connect','/bitbucket/disconnect'):
             if self.server.authority!=HOST or self.headers.get('Origin')!='http://'+HOST:
                 return self.send_error(403)
             if not 0<n<=10000:
                 return self.send_error(413)
             try:
                 payload=json.loads(self.rfile.read(n))
-                disconnect=self.path=='/bitbucket/disconnect'
+                disconnect=self.path.endswith('/disconnect')
+                src='gh' if self.path.startswith('/github/') else 'bb'
+                connections=GH_CONNECTIONS if src=='gh' else BB_CONNECTIONS
+                verify=provider_connections.verify_github if src=='gh' else provider_connections.verify
                 if not isinstance(payload,dict) or not isinstance(payload.get('url'),str):
                     return self.send_error(400)
                 if disconnect:
@@ -752,31 +759,31 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     if set(payload)-{'url','token','revision','remember'} or type(payload.get('remember',False)) is not bool:
                         return self.send_error(400)
-                    names,token,more=bitbucket_connect.verify(payload,request)
+                    names,token,more=verify(payload,request)
                 url=payload['url'].strip().lower().rstrip('/')
                 if len(url.split('/'))==5:
                     url=url.removesuffix('.git')
-                specs=['bb:'+name for name in names]
+                specs=[src+':'+name for name in names]
                 with CATALOG_LOCK, REFRESH:
                     if CACHE.get('refreshing') or PHONE_CACHE.get('refreshing'):
                         return self.respond(dict(error='Finish the current refresh and try again.'),code=409)
                     if payload.get('revision')!=catalog_id(config['repositories']):
                         raise FileExistsError()
                     if disconnect:
-                        if url not in BB_CONNECTIONS.records:
+                        if url not in connections.records:
                             return self.respond(dict(error='Connection changed. Reload this page.'),code=409)
-                        BB_CONNECTIONS.change(url)
+                        connections.change(url)
                     else:
                         updated=append_names(EXTRA_REPOS,config,dict(repositories=specs,revision=payload['revision']))
                         config=updated
-                        BB_CONNECTIONS.change(url,names,token,payload.get('remember',False))
+                        connections.change(url,names,token,payload.get('remember',False))
                     CACHE.clear()
                     PHONE_CACHE.clear()
                     result=catalog(config)
                 with PAUSE_LOCK:
-                    PAUSED.pop('bb',None)
+                    PAUSED.pop(src,None)
                 return self.respond(dict(**result,canAdd=True,connected=specs,more=more))
-            except bitbucket_connect.ConnectionIssue as exc:
+            except provider_connections.ConnectionIssue as exc:
                 return self.respond(dict(error=str(exc)),code=422)
             except FileExistsError:
                 return self.respond(dict(error='Repository list changed. Reload before connecting.'),code=409)
@@ -1111,9 +1118,10 @@ if __name__=='__main__':
         raise SystemExit(0)
     with ThreadingHTTPServer(('127.0.0.1',PORT),Handler) as server:
         server.authority=HOST
-        if sys.platform=='darwin' and getattr(sys,'frozen',False):
+        if sys.platform=='darwin':
             from mac_keychain import Keychain
-            BB_CONNECTIONS=bitbucket_connect.Connections(Keychain(HOME))
+            BB_CONNECTIONS=provider_connections.Connections(Keychain(HOME))
+            GH_CONNECTIONS=provider_connections.Connections(Keychain(HOME,'github'),'gh')
         wifi=None
         if args.lan:
             try:
