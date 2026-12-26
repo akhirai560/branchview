@@ -21,7 +21,12 @@ function mergeCards(original,local,remote,choices={}){
    if(here)cards.push(here)
   }
  }
- return {cards,conflicts}
+ // A concurrent deletion or reparenting must never strand a subcard.
+ const roots=new Set(cards.filter(t=>!t.parentId).map(t=>t.id))
+ return {cards:cards.map(t=>{
+  if(!t.parentId||roots.has(t.parentId))return t
+  const copy={...t};delete copy.parentId;return copy
+ }),conflicts}
 }
 function validHttps(link,provider=false){
  try{
@@ -146,7 +151,7 @@ function saveRecovery(){
 }
 function summarizeCard(t){
  if(!t)return 'Removed'
- return [t.title,taskLane(t),t.type,t.note,t.due,t.priority,t.url,t.sessionUrl,t.session].filter(Boolean).join(' · ')
+ return [t.title,t.parentId?'Under '+(tasks.find(x=>x.id===t.parentId)?.title||t.parentId):'',taskLane(t),t.type,t.note,t.due,t.priority,t.url,t.sessionUrl,t.session].filter(Boolean).join(' · ')
 }
 function reviewConflicts(){
  const list=mergeCards(pending.base,tasks,pending.other.tasks).conflicts

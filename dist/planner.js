@@ -136,15 +136,47 @@ function sessionTitle(s){
  const task=tasks.find(t=>t.session===s.id&&!t.done)||tasks.find(t=>t.session===s.id)
  return task&&s.source?task.title:s.name
 }
-function taskCard(t){
+function subcardList(parent,children){
+ const done=children.filter(t=>t.done).length
+ const meter=children.length?`<div class="submeter"><progress aria-label="Subcards completed" value="${done}" max="${children.length}"></progress><span>${done} / ${children.length}</span></div>`:''
+ const rows=children.map(t=>`<div class="subrow">
+ <input type="checkbox" data-subcheck="${t.id}" aria-label="Complete ${esc(t.title)}" ${t.done?'checked':''}>
+ ${action('edit:'+t.id,'<span>'+esc(t.title)+'</span><small>'+esc(taskLane(t))+(t.priority==='High'&&!t.done?' · High':'')+'</small>'+dueDisplay(t),'subedit')}
+ </div>`).join('')
+ return `<div class="subcards">${meter}${rows}${action('subcard:'+parent.id,ic('plus',14)+'Add subcard','subadd')}</div>`
+}
+function parentFields(t,parentId){
+ const children=t?tasks.filter(x=>x.parentId===t.id):[]
+ const candidates=tasks.filter(x=>!x.parentId&&x.id!==t?.id)
+ const parent=parentId||t?.parentId
+ const picker=!children.length&&candidates.length?`<label>Parent card<select id="parentCard"><option value="">No parent</option>${candidates.map(x=>`<option value="${x.id}" ${parent===x.id?'selected':''}>${esc(x.title)}</option>`).join('')}</select></label>`:''
+ const summary=children.length?`<p class="subsummary">${children.filter(x=>x.done).length} of ${children.length} subcards done. Removing this card keeps its subcards on the board.</p>`:''
+ return picker+summary+`<div id="subentry" ${parent?'hidden':''}><label>Add subcards<textarea id="subtitles" rows="2" maxlength="12000" placeholder="One subcard per line"></textarea></label></div>`
+}
+function removeTask(id){
+ tasks=tasks.filter(t=>t.id!==id)
+ for(const t of tasks)if(t.parentId===id)delete t.parentId
+}
+function toggleSubcard(id){
+ const t=tasks.find(x=>x.id===id&&x.parentId)
+ if(!t)return
+ t.done=!t.done
+ t.lane=t.done?'Done':'To do'
+ t.completedAt=t.done?Date.now():0
+ save();render()
+ $('[data-subcheck="'+id+'"]')?.focus({preventScroll:true})
+}
+function taskCard(t,children=[],parent=null){
  const e=t.ref?events.find(v=>visible(v)&&v.ref===t.ref):null,s=sessionFor(t)
  const kind=t.type||(e?.kind==='pr'?'Review':e?.kind==='build'?'Build':t.feature?'Feature':'Task')
  const icon=kind==='Read'?'book':kind==='Build'?'build':kind==='Review'?'pr':hasSession(t)?'bot':kind==='Feature'?'layers':'work'
  const flag=t.priority==='High'&&!t.done?'<em class="urgent">'+ic('flagicon',13)+'High</em>':''
  return `<article class="ticket" draggable="true" data-task="${t.id}">
+ ${parent?action('edit:'+parent.id,'Under '+esc(parent.title),'subparent'):''}
  ${action('edit:'+t.id,'<small>'+ic(icon,15)+esc(kind)+flag+'</small><b>'+esc(t.title)+'</b>'+(e?'<small>'+esc(repos[e.r][0])+' #'+esc(e.id)+'</small>':'')+(t.note?'<span>'+esc(t.note)+'</span>':'')+dueDisplay(t),'ticketbody')}
  ${s?action('session:'+s.id,esc(s.tool)+sessionStatus(s),'sessionlink'):''}
  ${cardSource(t)?'<div class="srcrow">'+cardSource(t)+'</div>':''}
+ ${!t.parentId?subcardList(t,children):''}
  <div class="cardlinks">${t.url===t.sessionUrl?'':safeLink(t.url,kind==='Read'?'Read':'Open link','textlink')}${safeLink(t.sessionUrl,'Session','textlink')}<select data-move="${t.id}" aria-label="Move ${esc(t.title)}">${lanes.map((v,i)=>'<option value="'+i+'" '+(v===taskLane(t)?'selected':'')+'>'+v+'</option>').join('')}</select></div></article>`
 }
 const dueNow=t=>!t.done&&t.due&&t.due<=localDay()
@@ -169,14 +201,23 @@ function board(){
  const due=pool.filter(dueNow)
  const filtered=(dueFilter==='today'?due:pool).sort((a,b)=>rank(a)-rank(b)||(a.due||'z').localeCompare(b.due||'z'))
  const done=filtered.filter(t=>t.done).length
+ const byId=new Map(tasks.map(t=>[t.id,t]))
+ const nested=new Map(),top=[]
+ const grouped=boardFilter==='all'&&dueFilter==='all'
+ for(const t of filtered){
+  if(grouped&&t.parentId&&byId.has(t.parentId)){
+   if(!nested.has(t.parentId))nested.set(t.parentId,[])
+   nested.get(t.parentId).push(t)
+  }else top.push(t)
+ }
  return `${!tasks.length?'<div class="firstcard">Add a card to plan your day, save a PR from Reviews, or add an article to Reading.</div>':''}<div class="boardbar"><div class="switch">${['all','sessions','read'].map((k,i)=>action('board:'+k,['All work','Sessions','Reading'][i],boardFilter===k?'selected':'')).join('')}</div>
  ${due.length||dueFilter==='today'?action('due:'+(dueFilter==='today'?'all':'today'),ic('calendar',15)+'Due by today'+(dueFilter==='today'?'':' · '+due.length),'outline compact duefilter'+(dueFilter==='today'?' current':''),'Due by today'):''}
  <span class="completion" role="status">${dueFilter==='today'?filtered.length+' outstanding':'<progress aria-label="Completed cards" max="'+(filtered.length||1)+'" value="'+done+'"></progress>'+done+' of '+filtered.length+' done'}</span></div>
  ${boardFilter==='sessions'?'<section class="card inset">'+sessionRows()+'</section>':''}
  ${boardFilter==='read'?'<section class="card inset">'+learning()+'</section>':''}
  ${dueFilter==='today'&&!filtered.length?empty('No outstanding cards due by today.'):boardFilter!=='all'&&!filtered.length?empty(boardFilter==='read'?'Save a link to add your first reading card.':'Add a cloud session URL to a card or select a local session.'):'<div class="board">'+lanes.map((lane,i)=>{
- const a=filtered.filter(t=>taskLane(t)===lane)
- return `<section class="lane" data-lane="${i}" style="--c:${['#778598','#4887ed','#ec8029','#18a47b'][i]}"><h2>${lane}<small>${a.length}</small>${action('new:'+i,ic('plus'),'small','Add to '+lane)}</h2>${a.map(taskCard).join('')||'<div class="drop">No cards</div>'}</section>`
+ const a=top.filter(t=>taskLane(t)===lane)
+ return `<section class="lane" data-lane="${i}" style="--c:${['#778598','#4887ed','#ec8029','#18a47b'][i]}"><h2>${lane}<small>${a.length}</small>${action('new:'+i,ic('plus'),'small','Add to '+lane)}</h2>${a.map(t=>taskCard(t,nested.get(t.id),byId.get(t.parentId))).join('')||'<div class="drop">No cards</div>'}</section>`
  }).join('')+'</div>'}<div class="lower boardextra">${boardFilter!=='sessions'?'<section class="card"><div class="cardtop"><h2>Coding sessions</h2>'+action('sessions','Manage','textlink')+'</div>'+sessionRows(3)+'</section>':''}${boardFilter!=='read'?'<section class="card"><div class="cardtop"><h2>Keep learning</h2>'+action('new:0:read',ic('plus'),'mini outline','Add reading')+'</div>'+learning()+'</section>':''}</div>`
 }
 function learning(){return '<div class="pad"><div class="tags">'+resources.map(([t,u])=>safeLink(u,t)).join('')+'</div><p>Browse new posts and videos. Save a link as a reading card.</p>'+action('new:0:read',ic('plus',16)+'Save a link','textlink')+'</div>'}
@@ -191,17 +232,18 @@ function sessionDetail(id){
  (live?'<label>Resume in your terminal<input id="command" readonly value="'+esc((s.tool==='Codex'?'codex resume ':'claude --resume ')+s.uuid)+'"></label>'+action('copy:command','Copy command','outline'):'<p>Sample session. The local version provides a resume command for recognized sessions.</p>')+
  '<div class="tags">'+action('newSession:'+id,'Create linked task','primary')+[...new Set(related.map(t=>t.sessionUrl).filter(Boolean))].map(url=>safeLink(url,'Open session')).join('')+'</div></div>'+related.map(t=>action('edit:'+t.id,esc(t.title),'more')).join('')
 }
-function editor(t,lane,reading,session){
+function editor(t,lane,reading,session,parentId){
  const selected=t?.session||session
  const choice=(v,sel)=>'<option '+(sel?'selected':'')+'>'+v+'</option>'
  return `<form class="pad" id="taskform" data-id="${t?.id||''}"><label>Title<input required maxlength="2048" id="name" value="${esc(t?.title||sessions.find(s=>s.id===session)?.name)}" placeholder="What needs doing?"></label>
+ ${parentFields(t,parentId)}
  <div class="tags"><label>Stage<select id="stage">${lanes.map((v,i)=>choice(v,t?taskLane(t)===v:i===lane)).join('')}</select></label><label>Type<select id="kind">${['Task','Review','Read','Feature','Build'].map(v=>choice(v,t?(t.type||(t.ref?'Review':'Task'))===v:reading&&v==='Read')).join('')}</select></label></div>
  <div class="tags"><label>Due date<input type="date" id="due" value="${esc(t?.due)}"></label><label>Priority<select id="priority">${['Normal','High','Low'].map(v=>choice(v,t?.priority===v)).join('')}</select></label></div>
  <label>Progress or next step<textarea id="notes" rows="3" maxlength="1400">${esc(t?.note)}</textarea></label>
  <label>Coding session<select id="linksession"><option value="">No session</option>${sessions.map(s=>'<option value="'+esc(s.id)+'" '+(s.id===selected?'selected':'')+'>'+esc(s.tool+' · '+s.name)+'</option>').join('')}${selected&&!sessions.some(s=>s.id===selected)?'<option selected value="'+esc(selected)+'">Previously linked</option>':''}</select></label>
  <label>Cloud session URL<input type="url" pattern="https://.+" id="sessionUrl" maxlength="4096" value="${esc(t?.sessionUrl)}" placeholder="https://"></label>
  <label>Article, PR or reference URL<input type="url" pattern="https://.+" maxlength="4096" id="url"  value="${esc(t?.url)}" placeholder="https://"></label>
- <div class="tags"><button type="submit" class="primary">Save card</button>${t?'<button type="button" data-do="delete:'+t.id+'" class="outline">Remove</button>':''}</div></form>`
+ <div class="tags"><button type="submit" class="primary">${parentId||t?.parentId?'Save subcard':'Save card'}</button>${t?'<button type="button" data-do="delete:'+t.id+'" class="outline">Remove</button>':''}</div></form>`
 }
 function move(id,i){
  const t=tasks.find(t=>t.id==id)
@@ -222,6 +264,14 @@ document.addEventListener('dragend',()=>$$('.over').forEach(el=>el.classList.rem
 document.addEventListener('drop',e=>{const l=e.target.closest('.lane');if(l){e.preventDefault();move(e.dataTransfer.getData('text/plain'),+l.dataset.lane)}})
 document.addEventListener('change',e=>{
  const el=e.target
+ if(el.dataset.subcheck){toggleSubcard(+el.dataset.subcheck);return}
+ if(el.id==='parentCard'){
+  if(el.value&&$('#subtitles').value.trim()){
+   el.value=''
+   toast('Save or clear the new subcards before choosing a parent.')
+  }
+  $('#subentry').hidden=!!el.value
+ }
  if(el.dataset.move)move(el.dataset.move,+el.value)
  if(el.dataset.scope)changeScope(+el.dataset.scope,el.value)
  if(el.id==='prOnly'){

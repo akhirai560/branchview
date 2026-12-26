@@ -123,6 +123,16 @@ class TestWorkspace(WorkspaceServer):
         self.assertEqual(self.http('/board')['tasks'],[card])
         self.assertEqual(validate_cards(dict(version=0,tasks=[{'id':1,'title':'old'}]))[0]['title'],'old')
 
+    def test_subcards_roundtrip_and_invalid_hierarchies(self):
+        top = dict(id=1,title='Feature')
+        sub = dict(id=2,title='QA',parentId=1)
+        self.http('/board',dict(version=0,tasks=[sub,top]))
+        for parent in (True,1.0,'1',None,2,99):
+            self.http('/board',dict(version=1,tasks=[top,dict(sub,parentId=parent)]),status=400)
+        self.http('/board',dict(version=1,tasks=[dict(top,parentId=2),sub]),status=400)
+        self.http('/board',dict(version=1,tasks=[top,sub,dict(id=3,title='Nested',parentId=2)]),status=400)
+        self.assertEqual(self.http('/board')['tasks'],[sub,top])
+
     def test_phone_cannot_add_or_call_host_ai(self):
         self.server.authority='192.168.1.20:8766'
         self.server.token='paired'

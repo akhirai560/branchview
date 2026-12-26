@@ -38,13 +38,20 @@ def validate_cards(req):
     if not isinstance(tasks,list) or len(tasks)>2500:
         raise ValueError('Invalid task list')
     ids=set()
+    parents=set()
+    children=set()
     for card in tasks:
-        if not isinstance(card,dict) or not set(card)<=(LIMITS.keys()|{'id','done','completedAt'}):
+        if not isinstance(card,dict) or not set(card)<=(LIMITS.keys()|{'id','done','completedAt','parentId'}):
             raise ValueError('Invalid card')
         key=card.get('id')
         if type(key) is not int or not 0<key<=9007199254740991 or key in ids:
             raise ValueError('Invalid card ID')
         ids.add(key)
+        if 'parentId' in card:
+            if type(card['parentId']) is not int:
+                raise ValueError('Invalid parent ID')
+            parents.add(card['parentId'])
+            children.add(key)
         if type(card.get('done',False)) is not bool:
             raise ValueError('Invalid completion state')
         if 'completedAt' in card and (type(card['completedAt']) is not int or not 0<=card['completedAt']<=8640000000000000):
@@ -63,6 +70,8 @@ def validate_cards(req):
             raise ValueError('Invalid date')
         for field in ('url','sourceUrl','sessionUrl'):
             validate_link(card.get(field),field=='sourceUrl')
+    if not parents <= ids-children:
+        raise ValueError('Subcards require a top-level parent')
     return tasks
 
 

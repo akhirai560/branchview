@@ -202,3 +202,23 @@ summary:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 #bitbucketForm input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--accent)}
 .bbAccount{display:grid;gap:7px;overflow-wrap:anywhere;padding:0 0 16px;margin-bottom:16px;border-bottom:1px solid var(--line)}
 .bbAccount small{color:var(--muted)}
+.subcards{margin:12px 0 0;padding-top:9px;border-top:1px solid var(--hair)}
+.submeter,.subrow,.subadd{display:flex;align-items:center;gap:9px}
+.submeter{font-size:.75rem;font-variant-numeric:tabular-nums;color:var(--sub);margin-bottom:5px}
+.submeter progress{flex:1;min-width:0;height:6px;border:none;accent-color:var(--accent);border-radius:8px;overflow:hidden}
+.submeter progress::-webkit-progress-bar{background:var(--tint)}
+.submeter progress::-webkit-progress-value{background:var(--accent);border-radius:8px}
+.subrow{align-items:flex-start;padding:7px 0}
+.subrow+.subrow{border-top:1px solid var(--hair)}
+.subrow input[type=checkbox]{flex:none;width:16px;height:16px;margin:2px 0 0;accent-color:var(--accent);cursor:pointer;box-shadow:none}
+.subedit{flex:1;min-width:0;text-align:left;font-size:.86rem;font-weight:525;line-height:1.45;overflow-wrap:anywhere}
+.subedit small,.subedit .due,.subparent{display:block;font-size:.76rem;color:var(--sub);font-weight:450;margin-top:2px}
+.subedit .due.past{color:var(--danger)}
+.subrow input:checked+.subedit span{color:var(--sub);text-decoration:line-through}
+.subadd,.subparent{font-size:.8rem;color:var(--accent);text-align:left;overflow-wrap:anywhere}
+.subadd{padding:5px 0;gap:5px;font-weight:550}
+.subparent{margin:0 0 9px}
+.subedit:hover,.subadd:hover,.subparent:hover{color:var(--accent);text-decoration:underline}
+.subsummary{font-size:.86rem;color:var(--sub)}
+#taskform #parentCard{max-width:100%;text-overflow:ellipsis}
+#subentry[hidden]{display:none}

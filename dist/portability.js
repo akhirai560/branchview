@@ -42,6 +42,7 @@ const browserBackup=(()=>{
    ensure(text(c.title,2048)&&c.title.trim())
    for(const [name,x] of Object.entries(c)){
     if(name==='id')continue
+    if(name==='parentId'){ensure(Number.isSafeInteger(x)&&x>0);continue}
     if(name==='done'){ensure(typeof x==='boolean');continue}
     if(name==='completedAt'){ensure(timestamp(x));continue}
     ensure(Object.hasOwn(limits,name)&&text(x,limits[name]))
@@ -57,6 +58,8 @@ const browserBackup=(()=>{
     ensure(/^\d{4}-\d{2}-\d{2}$/.test(c.due)&&!c.due.startsWith('0000')&&Number.isFinite(+date)&&date.toISOString().slice(0,10)===c.due)
    }
   }
+  const roots=new Set(cards.filter(c=>!c.parentId).map(c=>c.id))
+  ensure(cards.every(c=>!c.parentId||roots.has(c.parentId)))
  }
  function validateSetting(k,v){
   ensure(allowed(k))

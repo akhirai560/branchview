@@ -481,10 +481,11 @@ function show(cmd,again=false){
  panel.classList.toggle('palette',type==='search')
  const extra=panelContent(type,a)
  if(extra)[title,body]=extra
- if(type==='new'||type==='edit'||type==='newSession'){
+ if(type==='new'||type==='edit'||type==='newSession'||type==='subcard'){
   let t=type==='edit'?tasks.find(t=>t.id==a):null,e=events.find(e=>visible(e)&&e.ref===t?.ref)
-  title=t?'Edit card':'New card'
-  body=editor(t,+a||0,b==='read'||boardFilter==='read',type==='newSession'?a:'')+(e?'<h4>Linked activity</h4>'+row(e):'')
+  const parentId=type==='subcard'?Number(a):undefined
+  title=t?(t.parentId?'Edit subcard':'Edit card'):parentId?'New subcard':'New card'
+  body=editor(t,parentId?0:+a||0,b==='read'||boardFilter==='read',type==='newSession'?a:'',parentId)+(e?'<h4>Linked activity</h4>'+row(e):'')
   if(t?.feature && subset().some(ev=>topicName(ev.t)===t.feature))body+='<div class="pad">'+action('node:t:'+subset().find(ev=>topicName(ev.t)===t.feature).t,'Open feature brief','outline')+'</div>'
   focus='#name'
  }
@@ -535,9 +536,27 @@ panel.onsubmit=e=>{
  const field={title:name,due:$('#due').value,priority:$('#priority').value,sessionUrl:$('#sessionUrl').value.trim(),lane:$('#stage').value,done:$('#stage').value==='Done',type:$('#kind').value,note:$('#notes').value,session:$('#linksession').value,url:$('#url').value.trim()}
  if(field.done)field.completedAt=t?.done?t.completedAt||0:Date.now()
  else field.completedAt=0
+ const parentId=Number($('#parentCard')?.value||0)
+ const titles=($('#subtitles')?.value||'').split('\n').map(s=>s.trim()).filter(Boolean)
+ if(titles.some(x=>x.length>2048)){toast('Keep each subcard title under 2,049 characters.');return}
+ if(tasks.length+titles.length+(t?0:1)>2500){toast('This board can hold 2,500 cards including subcards.');return}
+ if(parentId&&(titles.length||!tasks.some(x=>x.id===parentId&&!x.parentId&&x!==t))){
+  toast('Choose a top-level parent or clear the new subcards.');return
+ }
  const card=t||{id:nextCardId()}
+ if(parentId)card.parentId=parentId
+ else delete card.parentId
  Object.assign(card,field)
  if(!t)tasks.unshift(card)
+ if(titles.length){
+  const ids=new Set(tasks.map(x=>x.id))
+  let id=Date.now()
+  for(const title of titles){
+   while(ids.has(id))id++
+   tasks.push({id:id++,title,parentId:card.id,type:'Task',lane:'To do',done:false})
+  }
+ }
+ if(parentId||titles.length){boardFilter='all';dueFilter='all'}
  if(boardFilter==='read'&&field.type!=='Read'||boardFilter==='sessions'&&!hasSession(field))boardFilter='all'
  if(!t&&!dueNow(field))dueFilter='all'
  panel.close();render();save('Card saved')
@@ -604,7 +623,7 @@ document.onclick=e=>{
   return
  }
  if(op==='cadence'){cadence=Number(a);remember('.interval',cadence);panel.close();scheduleNext()}
- if(['avatar','newSession','repos','ai','sessions','session','learn','node','related','event','new','edit','demo','search','notifications','info'].includes(op)){show(cmd);return}
+ if(['avatar','subcard','newSession','repos','ai','sessions','session','learn','node','related','event','new','edit','demo','search','notifications','info'].includes(op)){show(cmd);return}
  if(op==='rowPage'){
   drawerPage+=a==='next'?1:-1
   show(stack.at(-1),true)
@@ -656,8 +675,8 @@ document.onclick=e=>{
   panel.close();save('Added to My work')
  }
  if(op==='delete'){
-  if(!btn.dataset.confirm){btn.dataset.confirm='yes';btn.textContent='Confirm removal';return}
-  tasks=tasks.filter(t=>t.id!=a);panel.close();save('Card removed')
+  if(!btn.dataset.confirm){btn.dataset.confirm='yes';btn.textContent=tasks.some(x=>x.parentId===+a)?'Remove parent, keep subcards':'Confirm removal';return}
+  removeTask(+a);panel.close();save('Card removed')
  }
  render()
  if(op==='delete'&&page==='work'&&dueFilter==='today')focusDueFilter()

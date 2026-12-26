@@ -175,3 +175,13 @@ test('Host backup is distinct from browser data exports and unavailable from the
  assert.equal(host.run("actions.join(',')"),'backup')
  assert.match(host.node('#backupStatus').textContent,/Verified.*one.zip/)
 })
+test('Demo backup preserves subcards and rejects missing parents',()=>{
+ const {api,set,get}=client(false)
+ const cards=[{id:2,title:'Test',parentId:1},{id:1,title:'Release'}]
+ set('',cards)
+ const file=api.snapshot()
+ set('',[])
+ api.apply(file,api.snapshot())
+ assert.equal(get('')[0].parentId,1)
+ assert.throws(()=>api.validate({...file,settings:{'':[cards[0]]}}))
+})

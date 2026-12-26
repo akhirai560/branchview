@@ -390,3 +390,45 @@ test('Host backup handles a busy host and requires reloading after a restart',as
  await run('createHostBackup(btn)')
  assert.equal(run('calls'),2)
 })
+test('Subcards nest once, preserve parent status, and survive removal',()=>{
+ const run=demo()
+ run("tasks=[{id:1,title:'Launch'},{id:2,parentId:1,title:'Check <links>',lane:'In progress'},{id:3,parentId:1,title:'Ship',done:true,lane:'Done'}];boardFilter='all';dueFilter='all'")
+ const html=run('board()')
+ assert.equal((html.match(/class="ticket"/g)||[]).length,1)
+ assert.match(html,/Check &lt;links&gt;/)
+ assert.match(html,/1 \/ 2/)
+ assert.match(html,/data-do="subcard:1"/)
+ run('toggleSubcard(2)')
+ assert.equal(run('tasks[1].lane'),'Done')
+ assert.ok(run('tasks[1].completedAt>0&&!tasks[0].done'))
+ assert.match(run('board()'),/2 \/ 2/)
+ run('toggleSubcard(2);removeTask(1)')
+ assert.equal(run("tasks.length===2&&tasks.every(t=>!t.parentId)&&!tasks[0].done"),true)
+})
+test('Due filter finds a nested task without a due parent',()=>{
+ const run=demo()
+ run("tasks=[{id:1,title:'Launch'},{id:2,title:'QA',parentId:1,due:localDay()}];boardFilter='all';dueFilter='today'")
+ assert.match(run('board()'),/Under Launch/)
+ assert.match(run('board()'),/1 outstanding/)
+ assert.match(run("editor(null,0,false,'',1)"),/value="1" selected/)
+})
+test('Concurrent parent removal promotes newly added child',()=>{
+ const run=demo()
+ assert.ok(run("const root={id:1,title:'A'},child={id:2,title:'B',parentId:1};const result=mergeCards([root],[root,child],[]);result.cards.length===1&&!result.cards[0].parentId&&child.parentId===1"))
+})
+test('Card editor saves multiple subcards, attaches an existing card and detaches it',()=>{
+ const run=demo()
+ run(`tasks=[];page='work'
+ function submitCard(title,parent='',lines='',id=''){
+  for(const [k,v] of Object.entries({name:title,stage:'To do',kind:'Task',priority:'Normal',notes:'',linksession:'',sessionUrl:'',url:'',due:'',parentCard:parent,subtitles:lines}))$('#'+k).value=v
+  panel.onsubmit({preventDefault(){},target:{id:'taskform',dataset:{id}}})
+ }
+ submitCard('Release','','Build\\n\\nTest')
+ `)
+ assert.equal(run('tasks.length'),3)
+ assert.ok(run('tasks.slice(1).every(x=>x.parentId===tasks[0].id)&&new Set(tasks.map(x=>x.id)).size===3'))
+ run("const parent=tasks[0].id;submitCard('Deploy');const deploy=tasks[0].id;submitCard('Deploy',parent,'',deploy)")
+ assert.equal(run("localRead('',[]).filter(x=>x.parentId===parent).length"),3)
+ run("submitCard('Deploy','','',deploy)")
+ assert.ok(run("!tasks.find(x=>x.id===deploy).parentId"))
+})
