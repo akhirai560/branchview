@@ -9,7 +9,7 @@ from test_workspace import WorkspaceServer
 class TestConnect(WorkspaceServer):
     def setUp(self):
         super().setUp()
-        tokens = patch.dict(bv.BB_TOKENS, {}, clear=True)
+        tokens = patch.object(bv, 'BB_CONNECTIONS', bv.bitbucket_connect.Connections())
         tokens.start()
         self.addCleanup(tokens.stop)
         self.data = dict(url='https://bitbucket.org/Example/Desktop.git', token='sample-token',
@@ -48,5 +48,55 @@ class TestConnect(WorkspaceServer):
     def test_no_save_on_failure(self):
         with patch.object(bv,'request',side_effect=HTTPError('',401,'sample-token',{},None)):
             self.assertNotIn('sample-token',str(self.connect(422)))
-            self.assertFalse(bv.BB_TOKENS)
+            self.assertFalse(bv.BB_CONNECTIONS.records)
             self.assertFalse(bv.EXTRA_REPOS.exists())
+
+    def test_remember_restart_change_disconnect(self):
+        store = MemoryStore()
+        bv.BB_CONNECTIONS = bv.bitbucket_connect.Connections(store)
+        self.data['remember'] = True
+        with patch.object(bv, 'request', return_value={'values': []}):
+            for token in ('first-test-token', 'replacement-test-token'):
+                self.data['token'] = token
+                result = self.connect()
+                self.assertNotIn(token, json.dumps(result))
+                bv.BB_CONNECTIONS = bv.bitbucket_connect.Connections(store)
+                self.assertEqual(bv.feeds('bb','example/desktop')[0]['Authorization'],'Bearer '+token)
+                self.assertNotIn(token, json.dumps(self.http('/catalog')))
+                self.assertNotIn('bitbucket',bv.catalog(bv.config,False)['connections'])
+        self.assertEqual(len(store.saved),1)
+        disconnect = dict(url='https://bitbucket.org/example/desktop',revision=result['revision'])
+        self.http('/bitbucket/disconnect',disconnect,403)
+        self.http('/bitbucket/disconnect',disconnect,headers={'Origin':'http://'+bv.HOST})
+        self.assertFalse(store.saved)
+        self.assertFalse(bv.bitbucket_connect.Connections(store).tokens())
+
+    def test_disabled_session_does_not_restore_token(self):
+        store = MemoryStore()
+        connections = bv.bitbucket_connect.Connections(store)
+        url = 'https://bitbucket.org/team/app'
+        connections.change(url,['team/app'],'first',True)
+        connections.change(url,['team/app'],'second',False)
+        self.assertEqual(connections.tokens(),{'team/app':'second'})
+        self.assertFalse(bv.bitbucket_connect.Connections(store).tokens())
+
+    def test_failed_save_does_not_replace_existing_secret(self):
+        store = MemoryStore()
+        connections = bv.bitbucket_connect.Connections(store)
+        url = 'https://bitbucket.org/team/app'
+        connections.change(url,['team/app'],'first',True)
+        with patch.object(store,'write',side_effect=OSError('denied')):
+            with self.assertRaises(bv.bitbucket_connect.ConnectionIssue):
+                connections.change(url,['team/app'],'second',True)
+        self.assertEqual(connections.tokens(),{'team/app':'first'})
+
+
+class MemoryStore:
+    def __init__(self):
+        self.saved = {}
+
+    def read(self):
+        return self.saved
+
+    def write(self,records):
+        self.saved = records

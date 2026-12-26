@@ -553,6 +553,7 @@ document.onclick=e=>{
  const cmd=btn.dataset.do||'', [op,a,b]=cmd.split(':')
  if(['source','date','filter'].includes(op)){popup(btn,op);return}
  menu.hidden=true
+ if(op==='bbChange'||op==='bbDisconnect'){manageBitbucket(op,a,btn);return}
  if(op==='hostBackup'){createHostBackup(btn);return}
  if(['portability','setup','addRepos','recover','conflict','standup','report','changes'].includes(op)){show(cmd);return}
  if(analysisAction(op,a,b,btn))return
@@ -703,5 +704,8 @@ async function start(){
   try{sessions=await api('sessions')}catch{warnings.push('Session metadata could not be loaded.')}
  }else{setupSample();upgradeReadMarkers();restoreNames()}
  render();updateSaveState();scheduleNext()
+ if(live&&canAdd&&details.bitbucket?.urls.some(row=>row.remembered)&&providerIds('bb').length){
+  await refresh()
+ }
 }
 start()

@@ -198,3 +198,7 @@ summary:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 #bitbucketForm input{display:block;width:100%;box-sizing:border-box;padding:12px;margin-top:7px;font:inherit;font-weight:400;color:inherit;background:var(--tint);border:1px solid var(--line);border-radius:8px}
 #bbResult:empty{display:none}
 #bbResult{padding:12px;background:var(--tint);border-radius:8px}
+#bitbucketForm .bbRemember{display:flex;align-items:center;gap:9px;cursor:pointer}
+#bitbucketForm input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--accent)}
+.bbAccount{display:grid;gap:7px;overflow-wrap:anywhere;padding:0 0 16px;margin-bottom:16px;border-bottom:1px solid var(--line)}
+.bbAccount small{color:var(--muted)}

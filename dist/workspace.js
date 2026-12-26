@@ -88,22 +88,55 @@ function connections(){
  </div></aside></div>`
 }
 function bitbucketPanel(){
- return `<form id="bitbucketForm" class="pad connecthelp" autocomplete="off">
- <h3>${ic('bb',22)}Connect Bitbucket Cloud</h3>
+ const state=details.bitbucket||{urls:[]}
+ if(state.locked)return '<div class="pad"><p>Unable to read saved connections. Unlock your login Keychain, allow Branchview access and restart the app.</p></div>'
+ const rows=state.urls.map(({url,remembered},i)=>`<div class="bbAccount"><b>${esc(url.replace('https://bitbucket.org/',''))}</b>
+ <small>${remembered?'Saved in macOS Keychain':'This session only'}</small>
+ <div>${action('bbChange:'+i,'Change token','outline compact')} ${action('bbDisconnect:'+i,'Disconnect','outline compact')}</div></div>`).join('')
+ return `<div class="pad connecthelp">
+ ${rows}
+ <form id="bitbucketForm" autocomplete="off">
+ <h3>${ic('bb',22)}${rows?'Add another connection':'Connect Bitbucket Cloud'}</h3>
  <label>Repository or workspace URL<input id="bbUrl" type="url" required maxlength="280" spellcheck="false" placeholder="https://bitbucket.org/team/repo"></label>
- <p>A workspace URL adds up to 25 recently updated repositories. Available tracking slots fill first.</p>
+ <p>A workspace URL adds up to 25 recently updated repositories.</p>
  <label>Access token<input id="bbToken" type="password" required maxlength="4096" autocomplete="off" spellcheck="false" placeholder="Paste a read-only token"></label>
- <p>Allow read access to repositories and pull requests, plus pipelines for builds. Your token stays in memory until you quit Branchview. Repository names are saved locally.</p>
- <p id="bbResult" role="status" aria-live="polite"></p>
+ <p>Allow read access to repositories and pull requests, plus pipelines for builds.</p>
+ ${state.keychain?`<label class="bbRemember"><input id="bbRemember" type="checkbox" checked> Remember connection</label>
+ <p>Save in macOS Keychain and refresh tracked activity on launch. Uncheck to keep this token only until you quit.</p>`:'<p>Your token stays in memory until you quit Branchview.</p>'}
  <button class="primary" type="submit">Connect and refresh</button>
- </form>`
+ </form><p id="bbResult" role="status" aria-live="polite"></p></div>`
+}
+async function manageBitbucket(op,index,btn){
+ const row=details.bitbucket.urls[index]
+ const form=$('#bitbucketForm'),msg=$('#bbResult')
+ if(!row||!form)return
+ if(op==='bbChange'){
+  form.querySelector('h3').textContent='Change token'
+  $('#bbUrl').value=row.url
+  if($('#bbRemember'))$('#bbRemember').checked=row.remembered
+  $('#bbToken').value=''
+  $('#bbToken').focus()
+  return
+ }
+ if(busy||delayed){msg.textContent='Wait for refresh to finish.';return}
+ if(!confirm('Disconnect '+row.url+'? Branchview will forget its token. Repository names and existing activity will remain.'))return
+ btn.disabled=true
+ try{
+  const meta=await api('bitbucket/disconnect',{url:row.url,revision:catalogRevision})
+  applyCatalog(meta)
+  render()
+  if(btn.isConnected)show('setup:bb',true)
+  toast('Bitbucket connection removed')
+ }catch{msg.textContent='Could not disconnect. Check Keychain access and reload before retrying.'}
+ finally{btn.disabled=false}
 }
 async function connectBitbucket(form){
- const button=form.querySelector('button'),msg=form.querySelector('#bbResult')
+ const button=form.querySelector('button'),msg=$('#bbResult')
  if(button.disabled)return
  if(busy||delayed){msg.textContent='Wait for the current refresh to finish.';return}
  const field=form.querySelector('#bbToken')
- const body=JSON.stringify({revision:catalogRevision,url:form.querySelector('#bbUrl').value.trim(),token:field.value.trim()})
+ const remember=!!form.querySelector('#bbRemember')?.checked
+ const body=JSON.stringify({revision:catalogRevision,url:form.querySelector('#bbUrl').value.trim(),token:field.value.trim(),remember})
  field.value=''
  button.disabled=true
  msg.textContent='Checking access with Bitbucket…'
@@ -124,7 +157,15 @@ async function connectBitbucket(form){
   const note='Connected to '+label(selected.size,'repository')+'.'+(meta.more?' Showing the first 25.':'')+(quiet?' '+quiet+' untracked. Manage tracking in Repositories.':'')+(saved?'':' Tracking changes last until reload.')
   msg.textContent=note
   render()
-  if(form.isConnected&&!quiet&&!meta.more&&saved)panel.close()
+  if(form.isConnected){
+   if(!quiet&&!meta.more&&saved){
+    panel.close()
+    toast(remember?'Connection saved in Keychain':'Bitbucket connected')
+   }else{
+    show('setup:bb',true)
+    $('#bbResult').textContent=note
+   }
+  }
   await refresh()
  }catch{msg.textContent='Could not connect. Reload Branchview and try again.'}
  finally{button.disabled=false}

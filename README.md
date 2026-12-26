@@ -12,7 +12,7 @@ Ten pull requests across two repositories might be one feature. Branchview puts 
 
 ## Quick start
 
-**Apple silicon Mac** — [Download the macOS preview](https://github.com/akhirai560/branchview/releases/tag/v0.5.1-macos.1) for macOS 13 or later. Drag Branchview into Applications and open it. Python is included. Quit from the Dock to stop the server. This preview is ad hoc signed and unnotarized, so macOS may block it. [Build instructions](macos/README.md).
+**Apple silicon Mac** — [Download the macOS preview](https://github.com/akhirai560/branchview/releases/tag/v0.5.2-macos.1) for macOS 13 or later. Drag Branchview into Applications and open it. Python is included. Quit from the Dock to stop the server. This preview is ad hoc signed and unnotarized, so macOS may block it. [Build instructions](macos/README.md).
 
 Branchview runs on your computer with Python 3.10 or later and a modern browser. It uses the Python standard library. No package installation, cloud account or API key is required to start.
 
@@ -30,7 +30,7 @@ The app opens **My work** at [127.0.0.1:8765](http://127.0.0.1:8765/). Leave the
 
 ## A first morning with Branchview
 
-1. **Choose your repos.** For Bitbucket Cloud, open **Connections → Connect Bitbucket**, enter your repository or workspace URL and a read-only token, then choose **Connect and refresh**. Reconnect after quitting. For GitHub, paste a URL in **Connections → Add repositories**. Configure [read access](docs/guide.md#connect-a-repository) on the host for private repos.
+1. **Choose your repos.** For Bitbucket Cloud, open **Connections → Connect Bitbucket**, enter your repository or workspace URL and a read-only token, then choose **Connect and refresh**. In the Mac app, leave **Remember connection** checked to store the token in macOS Keychain and refresh tracked activity on launch. For GitHub, paste a URL in **Connections → Add repositories**. Configure [read access](docs/guide.md#connect-a-repository) on the host for private repos.
 2. **Cut down the noise.** Watch the UI repo you maintain, pick Brief only for the API team and hide experimental repos. Watch and Brief share 25 tracking slots. [Import a larger inventory](docs/guide.md#keep-500-repositories-manageable) without cloning the code.
 3. **Refresh when ready.** Manual is the default. Choose 10, 30 or 60 minutes for scheduled updates while your tab is visible. Open **Team pulse** to see features, contributors and failed builds.
 4. **Plan your day.** Find assigned reviews under **Reviews → For me**. Add a PR to **My work**, set a due date and move it between To do, In progress, Needs me and Done. Draft a standup update from the board.
@@ -53,7 +53,7 @@ AI is optional. See [repository permissions, data sharing and request limits](do
 
 ## Updating Branchview
 
-Version **0.5.1** stores your board and repository settings in `~/.branchview` by default. If you use `BV_HOME`, keep the same absolute path. Browser preferences, avatars and saved groups have a separate export.
+Version **0.5.2** stores your board and repository settings in `~/.branchview` by default. If you use `BV_HOME`, keep the same absolute path. Browser preferences, avatars and saved groups have a separate export.
 
 1. Save pending edits. In **Connections → Updates and backups**, create a workspace ZIP and download the browser backup on each device. Keep these unencrypted files private.
 2. Stop the host. For a clean Git checkout, run the following commands from the project folder. For a ZIP installation, extract the new release separately and skip the Git command.
