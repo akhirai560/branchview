@@ -1,5 +1,5 @@
 'use strict'
-const release='0.5.0'
+const release='0.5.2'
 function updatesPanel(){
  const host=live&&canAdd
  const explanation=host?'Your board and settings live outside the application folder. Keep using the same data folder and browser profile when you update.':live?'Create a workspace backup on the host computer. This device can export its browser preferences below.':'This demo saves its cards in this browser. Export them before changing browsers, moving to a new address or clearing site data.'
