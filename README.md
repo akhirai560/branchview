@@ -12,6 +12,8 @@ Ten pull requests across two repositories might be one feature. Branchview puts 
 
 ## Quick start
 
+**Apple silicon Mac** — [Download the macOS preview](https://github.com/akhirai560/branchview/releases/tag/v0.5.0-macos.1) for macOS 13 or later. Drag Branchview into Applications and open it. Python is included. Quit from the Dock to stop the server. This preview is ad hoc signed and unnotarized, so macOS may block it. [Build instructions](macos/README.md).
+
 Branchview runs on your computer with Python 3.10 or later and a modern browser. It uses the Python standard library. No package installation, cloud account or API key is required to start.
 
 ```sh
