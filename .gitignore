@@ -13,3 +13,7 @@ storage.json
 backups/
 signals/
 .branchview-settings-import/
+
+chatgpt-private.json
+
+node_modules/

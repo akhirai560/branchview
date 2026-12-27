@@ -1,6 +1,6 @@
 # Branchview user guide
 
-[Quick start](../README.md#quick-start) · [Daily workflow](#a-daily-routine) · [GitHub and Bitbucket](#connect-a-repository) · [Repository filters](#keep-500-repositories-manageable) · [AI](#grouping-and-company-ai) · [Coding sessions](#optional-claude-code-and-codex-sessions) · [Phone access](#optional-phone-access) · [Avatars](#personal-avatars) · [Recovery](#backup-and-recovery)
+[Quick start](../README.md#quick-start) · [Daily workflow](#a-daily-routine) · [GitHub and Bitbucket](#connect-a-repository) · [Repository filters](#keep-500-repositories-manageable) · [AI](#grouping-and-company-ai) · [Phone access](#optional-phone-access) · [Avatars](#personal-avatars) · [Recovery](#backup-and-recovery)
 
 ## Updating without losing data
 
@@ -10,19 +10,18 @@ Branchview keeps the program and your data separate. Install each new ZIP in a n
 | --- | --- | --- |
 | Tasks, notes, stages, due dates and saved links | `~/.branchview/board.json` | Workspace ZIP |
 | Configuration, repository names and inventory | `~/.branchview/config.json`, `local-repos.json` and `inventory.json` | Workspace ZIP |
-| Local session status | `~/.branchview/signals/` | Workspace ZIP |
 | Tracking, favourites, read markers, saved groups, theme, avatars and refresh setting | Your browser profile for this address | Browser JSON |
 | Hosted or offline sample cards | The browser where you tried the demo | Demo browser JSON |
-| API keys, network certificates and external coding sessions | Your terminal, approved secret manager or client | Reconnect separately |
+| API keys, network certificates | Your terminal, approved secret manager or client | Reconnect separately |
 
-For a custom data folder, set `BV_HOME` to the same absolute path for the app and session hooks. A relative path can silently point to a different board when you change folders. If you used a relative path before, find the full path from the previous launch directory and use that. Never put this folder inside the installed code. Keep separate browser profiles for separate organisations. The browser uses the address and browser profile to identify its storage, even if the host data directory changes.
+For a custom data folder, set `BV_HOME` to the same absolute path for the app. A relative path can silently point to a different board when you change folders. If you used a relative path before, find the full path from the previous launch directory and use that. Never put this folder inside the installed code. Keep separate browser profiles for separate organisations. The browser uses the address and browser profile to identify its storage, even if the host data directory changes.
 
 ### Normal update
 
 1. Finish saving on all devices. In **Connections → Updates and backups**, choose **Create backup on host**. Check for **Verified**. Choose **Export or restore browser data → Download browser backup** and check the downloaded file. Back up each browser separately.
 2. Stop the server with Ctrl+C. Unpack the newer release beside the current one. If you use a trusted Git checkout with a configured upstream, you can instead run `git pull --ff-only` from a clean checkout. Do not discard local changes to force an update.
 3. From the new application folder run `python3 branchview.py --doctor` and check the data path, saved card count and repository count. If an expected board is missing, check the OS account and `BV_HOME` before starting. Run `python3 branchview.py` and use the same browser address. On a version change the host creates and verifies a local backup of existing data before recording the version in `storage.json`. Empty workspaces do not need a backup. Older releases with the version guard refuse a newer workspace or unsupported format.
-4. Reload old tabs. Tabs from an older server cannot write to the new host or refresh feeds until reloaded. Verify your board, repository selection and saved links. Restore your browser JSON if changing browser, profile or web address. Restart any environment-based connections and pair phones again if needed. When moving the app, regenerate coding hook commands and replace the old paths before removing the previous folder.
+4. Reload old tabs. Tabs from an older server cannot write to the new host or refresh feeds until reloaded. Verify your board, repository selection and saved links. Restore your browser JSON if changing browser, profile or web address. Restart any environment-based connections and pair phones again if needed.
 
 ### First upgrade from v3 or v4
 
@@ -63,25 +62,24 @@ A browser restore previews a mode-specific JSON file, requests a backup of the c
 
 ## A daily routine
 
-Use Ctrl K or Command K to search commands, tasks and pull requests. The top bar controls the theme and refresh schedule. On phones, open the sidebar for repositories, sessions and the reading list. Select an activity count to inspect the underlying records.
+Use Ctrl K or Command K to search commands, tasks and pull requests. The top bar controls the theme and refresh schedule. On phones, open the sidebar for repositories and the reading list. Select an activity count to inspect the underlying records.
 
 - Open **Reviews → For me** for review requests and assignments. **Watching** lists open PRs on repos you maintain, including drafts. The bell shows unread PRs. Opening an alert or marking it read leaves the PR in the queue. Approval and merging happen at the provider.
-- In **My work → All work**, choose **Add subcard** on a card. To create several at once, enter one title per line under **Add subcards** in the card editor. Each subcard has its own stage, due date, priority and notes. Tick a subcard to complete it or click its title to edit. Progress updates independently of the parent stage.
-- Choose **Parent card** when editing a standalone card to group it under another task. Choose **No parent** to detach it. The board supports one level of subcards. Removing a parent keeps its children as standalone cards. In filtered views matching subcards appear individually with a link to the parent.
-- Open a PR or a feature and add it to **My work**. Drag cards between To do, In progress, Needs me and Done, or use their stage menu on mobile. Add a due date, priority, notes, an HTTPS link and a separate session URL. **Due by today** shows unfinished work due today or earlier.
+- In **My work**, [create named checklists](../README.md#my-work) for steps inside a card. Paste one item per line and check off points on the board. Use **Lists** for custom columns and **Archive** to restore cards.
+- Open a PR or a feature and add it to **My work**. Drag cards between To do, In progress, On hold and Done, or edit the List field on mobile. Add a due date, priority, notes and an HTTPS link. **Due by today** shows unfinished work due today or earlier.
 - Use **Team pulse → AI brief → Draft update** for a short team digest of up to five features, their merge counts and recent failing builds. It uses existing briefs and makes no additional model request. Edit and copy it yourself.
 - Choose **Standup** for an editable update with completed, active and blocked tasks and up to three next items. It uses titles only. Check them before copying. No message is sent automatically.
 - Check **Connections** for tracked repos, configured credentials, which feeds returned data, the first-page refresh estimate and AI setup. A credential is unverified until a feed succeeds. **Since last refresh** compares new and changed records in the same selection while this tab stays open.
-- **My work → Reading** has links to [HackerTube](https://hackertube.org/), [web.dev](https://web.dev/blog/) and [GitHub Engineering](https://github.blog/engineering/). Browse there and save an HTTPS link as a reading card. The app does not fetch those sites in the background.
-- **Manual** is the default. Press Refresh when you want data or choose 10, 30 or 60 minutes. Scheduled sync only runs while the tab is visible and no drawer is open. An interval skipped during editing waits until the next interval. The server never polls providers on its own. Refresh also updates sessions and reloads the board from the host.
+- **Reading list** has links to [HackerTube](https://hackertube.org/), [web.dev](https://web.dev/blog/) and [GitHub Engineering](https://github.blog/engineering/). Browse there and save an HTTPS link as a reading card. The app does not fetch those sites in the background.
+- **Manual** is the default. Press Refresh when you want data or choose 10, 30 or 60 minutes. Scheduled sync only runs while the tab is visible and no drawer is open. An interval skipped during editing waits until the next interval. The server never polls providers on its own. Refresh also reloads the board from the host.
 
 ## Connect a repository
 
 Use only repositories, services and devices authorized by your organization. For GitHub.com, choose **Connections → Connect GitHub**. Enter a repository URL like `https://github.com/owner/repo` and a read-only personal access token for pull requests, contents and Actions. Choose **Connect and refresh**.
 
-For Bitbucket Cloud, open **Connections → Connect Bitbucket** on the computer running Branchview. Paste a repository URL like `https://bitbucket.org/team/web` or a workspace URL like `https://bitbucket.org/team`, then paste a read-only [token](https://support.atlassian.com/bitbucket-cloud/docs/using-api-tokens/) into **Access token** and choose **Connect and refresh**. Allow repository and pull request reads, plus pipeline reads for builds. Workspace connections add the first 25 recently updated repositories visible to the token. Add other repositories by URL. Up to 25 repositories can be tracked across providers.
+For Bitbucket Cloud, open **Connections → Connect Bitbucket** on the computer running Branchview. Paste a repository URL like `https://bitbucket.org/team/web` or a workspace URL like `https://bitbucket.org/team`, then paste a read-only [token](https://support.atlassian.com/bitbucket-cloud/docs/using-api-tokens/) into **Access token** and choose **Connect and refresh**. Allow repository and pull request reads, plus pipeline reads for builds. Workspace connections add the first 25 recently updated repositories visible to the token. Add other repositories by URL. Up to 100 repositories can be tracked across providers.
 
-The token is sent to the local server and used only with the selected provider for those repositories. On macOS, including when running from source, **Remember connection** is checked by default. It saves your token in your login Keychain for this workspace and refreshes tracked activity when the dashboard opens. Your Mac may ask for Keychain access after an update. If you decline, unlock the Keychain and restart to retry. An expired or revoked token requires **Change token**. **Disconnect** forgets the local credential and keeps repository names and previously loaded activity. Revoke tokens at the provider to disable them everywhere. Keychain entries are separate from backups. On another Mac or after changing workspace paths, reconnect once.
+The token is sent to the local server and used only with the selected provider for those repositories. On macOS, including when running from source, **Remember connection** is checked by default. It saves your token in your login Keychain for this workspace and restores your connection on launch. Opening My work reads local cards. The first visit to Team pulse or Reviews fetches PRs. Builds offers a one-time full refresh. Your Mac may ask for Keychain access after an update. If you decline, unlock the Keychain and restart to retry. An expired or revoked token requires **Change token**. **Disconnect** forgets the local credential and keeps repository names and previously loaded activity. Revoke tokens at the provider to disable them everywhere. Keychain entries are separate from backups. On another Mac or after changing workspace paths, reconnect once.
 
 With Remember connection unchecked, or without macOS Keychain, tokens entered in the form last until you quit. Using a session-only replacement removes the previously saved token for that URL. Repository names persist. Keep credentials out of URLs, files and Git. For foreground command-line setups, the environment variables below still work. The host can read environment variables from your secret manager. Branchview does not load .env files.
 
@@ -98,6 +96,8 @@ With Remember connection unchecked, or without macOS Keychain, tokens entered in
 
 ## Keep 500 repositories manageable
 
+The sidebar shows up to five tracked repositories with the most events in the last seven days. The most recent event breaks ties. Open **All repositories** for the full catalog.
+
 A small example for a frontend maintainer follows. The UI repo generates alerts. The API contributes context silently. The third repo is quiet.
 
 ```json
@@ -107,8 +107,7 @@ A small example for a frontend maintainer follows. The UI repo generates alerts.
   "brief": ["gh:example/api"],
   "github_orgs": ["example"],
   "import_inventory": false,
-  "features": {"Interactive chat": ["CHAT-184", "chat widget"]},
-  "sessions": {"discover_files": false, "signals": false}
+  "features": {"Interactive chat": ["CHAT-184", "chat widget"]}
 }
 ```
 
@@ -120,15 +119,15 @@ python3 branchview.py --discover gh:YOUR_ORG --discover bb:YOUR_WORKSPACE
 
 Use `--discover gh-me` to import repositories owned by the authenticated GitHub user. This needs a token and excludes organization-owned repos. Use `--discover gh-user:USERNAME` for a public user inventory without a token. Combine scopes in one invocation to keep them together. A failed fetch leaves the previous inventory in place.
 
-**Recent 25** is ordered by the push or update date observed during the import. Choose which repos to track from this shortlist. Re-run discovery to update it. Without the inventory, **Active** covers fetched data only. Open **All repositories** in the sidebar to select Watch PRs, Brief only, Quiet or Hidden. Watch and Brief share a limit of 25 detailed repos. Use fewer for a quieter map. Large maps switch to lists. Tracking choices, read markers and refresh cadence are specific to each browser. Clear site data to reset them.
+**Recent 25** is ordered by the push or update date observed during the import. Choose which repos to track from this shortlist. Re-run discovery to update it. Without the inventory, **Active** covers fetched data only. Open **All repositories** in the sidebar to select Watch PRs, Brief only, Quiet or Hidden. Watch and Brief share a limit of 100 detailed repos. Use fewer for a quieter map. Large maps switch to lists. Tracking choices, read markers and refresh cadence are specific to each browser. Clear site data to reset them.
 
-Star a repository to put it first in the sidebar and enable **All sources → Favourites**. Starring a Quiet repo moves it to Brief only. Set it to Hidden to remove even direct requests, notifications and activity search results. Existing personal cards remain. Use **All repositories → Hidden** to restore it. Hiding a repo filters the app and skips per-repo requests. Your configured GitHub organisation search can still return matches that the server discards. Omit repos from your configuration and restrict token access if they must be outside your workspace entirely.
+Star a repository to include it in **All sources → Favourites**. Starring a Quiet repo moves it to Brief only. Set it to Hidden to remove even direct requests, notifications and activity search results. Existing personal cards remain. Use **All repositories → Hidden** to restore it. Hiding a repo filters the app and skips per-repo requests. Your configured GitHub organisation search can still return matches that the server discards. Omit repos from your configuration and restrict token access if they must be outside your workspace entirely.
 
-**Low usage.** Choose **Refresh settings → PR-only mode** before your first refresh to skip pushes, commits and build endpoints. Leave refresh on Manual. Begin with a small list of authorised repos, read-only PR access and required metadata. Keep organisation search, network sharing, hooks, session discovery and AI off unless approved. Check your organisation’s retention and device policies before storing work information. The app has no telemetry. It does not certify compliance or encrypt your board at rest. Protect your browser profile and use an approved account and disk protection.
+**Low usage.** PR-only is the default for initial, manual and scheduled activity checks. Choose **Full refresh** in the header, Refresh settings or Builds to include pushes, commits and builds once. Those results remain visible until the next successful refresh. An administrator can restrict the host to PRs with `pr_only: true`. Leave refresh on Manual. Begin with a small list of authorised repos, read-only PR access and required metadata. Keep organisation search, network sharing and AI off unless approved. Check your organisation’s retention and device policies before storing work information. The app has no telemetry. It does not certify compliance or encrypt your board at rest. Protect your browser profile and use an approved account and disk protection.
 
-**Request budget.** Ordinary refreshes fetch the chosen repos, up to two in parallel. The first page costs four requests for GitHub or three for Bitbucket. Pull requests use at most two extra pages per repo. PR-only mode uses one first-page request per tracked repo. The last selection is cached for 60 seconds in memory, separately for the host and paired device. Partial refreshes show warnings and provider feed counts. A complete connection failure leaves the last displayed snapshot in this tab. If configured, GitHub adds two personal searches per org, each capped at three pages. Results are restricted to the catalog. These searches find open assignments and review requests even for quiet repos. Bitbucket has no equivalent organization-wide search in this version. Keep important Bitbucket repos in Watch or Brief.
+**Request budget.** Branchview checks up to two repositories in parallel. A full refresh costs four first-page requests for GitHub or three for Bitbucket. Pull requests use at most two extra pages per repo. PR-only mode uses one first-page request per tracked repo. The Mac and phone can reuse successful repository reads for up to 60 seconds when the date range and PR-only setting match. Each device keeps its own snapshot and permissions. Manual **Fetch latest** on the Mac bypasses this cache after a five-second cooldown. Partial refreshes show warnings and provider feed counts. A complete connection failure leaves the last displayed snapshot in this tab. If configured, GitHub adds two personal searches per org, each capped at three pages. Results are restricted to the catalog. These searches find open assignments and review requests even for quiet repos. Bitbucket has no equivalent organization-wide search in this version. Keep important Bitbucket repos in Watch or Brief.
 
-**Limits.** Alerts are in-app snapshots. They can miss PRs between refreshes or beyond the fetched pages. A new watch can show existing open PRs. Personal review queues ignore the date filter. Other views cover up to seven days of activity, with browser-local dates. Each feed fetches up to 50 recent items, except PRs (150) and GitHub events (100). An older open PR can be missed on a high-volume repo. GitHub push events identify the pusher. A commit author may be different. The latest build on a repository may cover a different branch from the selected PR. The map combines equal display names. Check the provider before acting.
+**Limits.** Alerts are in-app snapshots. They can miss PRs between refreshes or beyond the fetched pages. A new watch can show existing open PRs. Date ranges use the viewing device’s local clock and include all contributors. **Today** starts at midnight. **Yesterday 6 PM to now** starts at 18:00 the previous calendar day. Review queues also follow the selected range, so switch to **Last 7 days** to catch older requests. The server filters activity by timestamp and stops paging PRs once updates predate the selected period. Some feeds only offer recent pages, so older activity may be incomplete. Each feed fetches up to 50 recent items, except PRs (150) and GitHub events (100). An older open PR can be missed on a high-volume repo. GitHub push events identify the pusher. A commit author may be different. The latest build on a repository may cover a different branch from the selected PR. The map combines equal display names. Check the provider before acting.
 
 ## Personal avatars
 
@@ -138,34 +137,17 @@ Select a contributor on Team pulse and choose **Edit avatar**. Use initials, an 
 
 **Generate with AI** makes one model request with a fixed illustration instruction and up to 240 characters you enter. Leave personal or internal details out. The app never attaches contributor names, images, tasks or repository metadata to an avatar request. The server validates the style, glasses and four colours and the browser draws the illustration from built-in shapes. Review the result before selecting **Use avatar**. Prompts are not written to the board or app logs. Provider retention and usage charges depend on your approved endpoint. Surprise me is always local.
 
-## Optional Claude Code and Codex sessions
-
-Both options are off by default. Enable only approved integrations on a machine you control.
-
-1. Set `sessions.discover_files` to true in `config.json` to list recent local sessions. Branchview checks filenames and modification dates in the Claude Code projects directory and Codex sessions directory. It does not open transcript contents. A file alone gives only a **Recent** indicator. Codex .jsonl and .jsonl.zst names are supported. To show one client, set `sessions.providers` to `["claude"]` or `["codex"]`. Omitting it permits both.
-2. For turn status, set `sessions.signals` to true. On macOS or Linux, run either command below to print a hook configuration. Review the absolute command path and merge the entries into the corresponding settings. Preserve existing hooks. This helper does not edit your settings.
-
-```sh
-python3 hook_config.py claude
-python3 hook_config.py codex
-```
-
-Use [Claude Code hooks](https://code.claude.com/docs/en/hooks) in the approved Claude settings file or [Codex hooks](https://developers.openai.com/codex/hooks/) in the approved hooks.json. Reload your coding client and restart Branchview. The client supplies a JSON event on stdin that can include sensitive fields. The helper writes only the tool and UUID in the filename, plus status and time in the file. It makes no network requests. Remove the hook entries to stop recording events. Turning off display alone does not remove the hooks.
-
-| Client event | Card indicator |
-| --- | --- |
-| UserPromptSubmit, PostToolUse | Running |
-| PermissionRequest | Needs approval |
-| Stop | Turn finished |
-| Interrupt | Interrupted |
-| SessionEnd | Ended |
-| StopFailure (Claude Code) | Turn failed |
-
-Status reflects the last event received at refresh. Some versions and client modes omit events. Two-hour-old running or waiting states prompt a manual check. Up to 100 sessions from the last 14 days appear. Old signal files remain locally until you remove them. A completed turn does not move the task. Use the copied resume command in the original project directory, or attach your own HTTPS cloud session link to a card. There is no cloud account crawler, remote terminal control or automatic permission approval.
-
 ## Optional phone access
 
 Default operation listens only on the host loopback address. Use a trusted single-user machine. Other processes with loopback access can read the workspace. Use phone access only on a private network and device approved for this data. Do not forward ports or expose the service publicly.
+
+### Mac and iPhone
+
+In **Connections → Phone access**, use **Create certificate and show in Finder** once. AirDrop only the selected public **Branchview.cer** to your own iPhone. Install the received profile in Settings. Under **General → About → Certificate Trust Settings**, enable trust only for your own Branchview certificate. [Apple explains this trust setting](https://support.apple.com/en-us/102390). This grants system-wide trust to that issuer. Branchview discards its signing key after issuing one server certificate. Remove the profile when finished using Branchview. For managed devices use an approved certificate instead.
+
+On the same private Wi-Fi, choose **Start phone access**, scan the QR code and enter the separate four-digit code. The QR contains only the HTTPS address. Unpaired access closes after five minutes. Keep the Mac awake. Choose **Stop phone access** to disconnect the phone. The personal server certificate lasts one year. If it expires, use a renewed approved certificate. Never bypass certificate warnings.
+
+### Manual configuration
 
 1. Obtain a TLS certificate trusted by the phone with the host's private Wi-Fi IPv4 address as an IP subject alternative name. Use your organization's approved certificate process. Store the PEM certificate at `~/.branchview/wifi.pem` and its private key at `~/.branchview/wifi-key.pem`, or specify paths using `--cert` and `--key`. Keep the private key on the host. Do not bypass browser certificate warnings.
 2. Start with your actual private IP in place of this example.
@@ -174,12 +156,12 @@ Default operation listens only on the host loopback address. Use a trusted singl
 python3 branchview.py --lan 192.168.1.23
 ```
 
-3. On the same Wi-Fi open the printed HTTPS URL on port 8766. Enter the eight-digit code from the terminal. It expires after five minutes, one success or five attempts. Restart for a new code. The paired browser gets access to the same private workspace, including editing tasks, using configured feeds and viewing session metadata. The phone cannot add repository names, test a model, send prompts to an API, trigger automatic model analysis or generate AI avatars. Restarting revokes the paired session.
-4. Leave the host awake and the server running. Use Refresh on either device to see the other device's changes. Edits to different cards merge. If both devices changed the same card, choose which version to keep. A failed save leaves the edits in that tab. Retry or download a private JSON copy before closing. The backup includes notes and links. Keep this emergency JSON as a reference. For restorable backups use **Updates and backups**. A changed IP may need a new certificate.
+3. On the same Wi-Fi open the printed HTTPS URL on port 8766. Enter the four-digit code from the terminal. It expires after five minutes, one success or five attempts. Restart for a new code. The paired browser gets access to the same private workspace, including editing tasks and using configured feeds. The phone cannot add repository names, test a model, send prompts to an API, trigger automatic model analysis or generate AI avatars. Restarting revokes the paired session.
+4. Leave the host awake and the server running. My work checks for saved cards every ten seconds while visible, without calling providers. Open editors and unsaved changes are protected. Refresh checks cards and repository activity separately. A cached result can be reused for 60 seconds. Use **Fetch latest** on the Mac for a fresh provider request after the five-second cooldown. Reloading a browser tab keeps pairing active. In development, Python changes wait until phone access stops. Edits to different cards merge. If both devices changed the same card, choose which version to keep. A failed save leaves the edits in that tab. Retry or download a private JSON copy before closing. The backup includes notes and links. Keep this emergency JSON as a reference. For restorable backups use **Updates and backups**. A changed IP may need a new certificate.
 
 ## Local data
 
-The host stores cards in `~/.branchview/board.json` and optional status files under `~/.branchview/signals`. They are plain local files. Use `BV_HOME` consistently for the server and hooks to choose a different private folder. Use separate browser profiles and data directories for separate organizations. Never save access tokens in card URLs. The demo stores cards only in browser local storage. API credentials do not belong in configuration files, notes, sample data or the browser.
+The host stores cards in `~/.branchview/board.json`. This is a plain local file. Use `BV_HOME` consistently for the server to choose a different private folder. Use separate browser profiles and data directories for separate organizations. Never save access tokens in card URLs. The demo stores cards only in browser local storage. API credentials do not belong in configuration files, notes, sample data or the browser.
 
 ## Grouping and company AI
 
@@ -221,7 +203,7 @@ Hosted requests require HTTPS. The app will not follow provider redirects or try
 
 - The default is local grouping. With a configured API, `BV_AI_MODE=manual` is the default. Normal refresh sends no grouping request. Pairing a phone does not grant access to the model.
 - Set `ai_repositories` in `config.json` to a list of eligible names, for example `["gh:example/ui"]`. An empty list excludes all. Omitting this field allows manual selection from all tracked repositories. Quiet and Hidden repos are excluded. **Connections → Company AI** shows eligibility.
-- Manual API requests contain numbered repository aliases, row numbers, PR titles and status. Branches require selection. Descriptions require both `BV_SEND_DESCRIPTIONS=yes` and selection and are limited to 400 characters. The host strips common token patterns, email addresses and web links. Free text can still reveal sensitive details. Inspect it before sending. The app does not attach code, authors, board notes, session transcripts or photos.
+- Manual API requests contain numbered repository aliases, row numbers, PR titles and status. Branches require selection. Descriptions require both `BV_SEND_DESCRIPTIONS=yes` and selection and are limited to 400 characters. The host strips common token patterns, email addresses and web links. Free text can still reveal sensitive details. Inspect it before sending. The app does not attach code, authors, board notes or photos.
 - Set `BV_AI_MODE=refresh` only to opt into analysis on host refresh, including scheduled refreshes. All tracked repos must appear on an explicit `ai_repositories` list. This mode sends one batch for up to 120 recent activity records, including event kind and commit or build titles. It omits explicit branches and uses the same aliases and text filters. `BV_SEND_DESCRIPTIONS=yes` includes short PR descriptions automatically in this mode. There is no per-request preview. The host can reuse the last two matching analyses in memory. Larger batches, excluded repos, unavailable models and invalid results use local grouping.
 - Optionally set `BV_AI_MAX_PER_HOUR` to a whole number from 0 to 9999 to cap outbound model attempts across tests, analysis and avatars. Zero pauses calls. Unset means there is no additional local cap. Previews and cache hits do not count. Attempts expire after one hour. The count resets when the host stops. Each process has its own counter, so a separate `--test-ai` invocation starts with a fresh window. Provider billing and token usage are separate from this request limit.
 - A valid response must assign every selected item exactly once. If a snapshot changes, inspect a fresh preview. Requests that have already left the host cannot be recalled. A stale result is discarded. If a provider rejects a request, check its API format, model support, permissions and limits. Provider retention and network routing depend on your environment.
@@ -231,3 +213,7 @@ Hosted requests require HTTPS. The app will not follow provider redirects or try
 - [GitHub repository events](https://docs.github.com/en/rest/activity/events), [pull requests](https://docs.github.com/en/rest/pulls/pulls) and [workflow runs](https://docs.github.com/en/rest/actions/workflow-runs)
 - [Bitbucket Cloud authentication](https://developer.atlassian.com/cloud/bitbucket/rest/intro/), [commits](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-commits/), [pull requests](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/) and [pipelines](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pipelines/)
 - [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create), [OpenAI structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs), [Anthropic Messages](https://platform.claude.com/docs/en/api/messages/create), [Azure OpenAI](https://learn.microsoft.com/en-us/azure/ai-foundry/openai/latest), [Ollama chat](https://docs.ollama.com/api/chat) and [Ollama FAQ](https://docs.ollama.com/faq)
+
+### Work map visibility
+
+Choose **People** or **Repos** on the Work map to filter Map and List. Map supports 100 items per column. Larger selections open in List. **Show everyone** clears the selection. This browser remembers the names. The activity feed and totals stay unchanged. Hover over a repository name to see its owner.

@@ -42,6 +42,26 @@ stop_job() {
   fail 'Shutdown is still in progress. Check branchview status.'
 }
 case "$cmd" in
+  setup)
+    if (( $# == 1 )); then
+      "$root/branchview" start || exit 1
+      /usr/bin/open "${url}#setup"
+      exit $?
+    fi
+    [[ $# == 3 && $2 == --import ]] || fail 'Use branchview setup or paste the full command from the wizard.'
+    code=$3
+    if [[ "$code" == dev.* ]]; then
+      url=http://127.0.0.1:18765/
+      code=${code#dev.}
+    fi
+    [[ "$code" =~ '^[A-Za-z0-9_-]{32}\.[A-Za-z0-9_-]{43}$' ]] || fail 'Invalid setup code.'
+    print -rn -- "{\"ticket\":\"${code#*.}\"}" |
+      /usr/bin/curl -q --noproxy '*' -fs --max-time 90 -H 'X-Branchview: 1' \
+      -H "X-Branchview-Host: ${code%%.*}" -H 'Content-Type: application/json' \
+      --data-binary @- "${url}setup/import" | /usr/bin/grep -qx '{"done": true}' ||
+      fail 'Import failed or code expired. Check the dashboard, then generate a new command.'
+    print 'Saved in macOS Keychain. Return to Branchview to see your repositories.'
+    exit 0 ;;
   status)
     if ready; then
       if owns_port; then print "Running in background · $url"
@@ -54,7 +74,8 @@ case "$cmd" in
   stop) stop_job; exit 0 ;;
   restart) stop_job ;;
   open|start) ;;
-  help|-h|--help) print 'branchview [open | start | status | stop | restart | logs]
+  help|-h|--help) print 'branchview [open | setup | start | status | stop | restart | logs]
+  setup opens the connection wizard. Use setup --import with its one-time code.
   open (default) starts if needed and opens your browser.
   start and restart run in the background without opening a browser.
   The job ends at logout or restart.'; exit 0 ;;

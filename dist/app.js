@@ -3,17 +3,27 @@ const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)]
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const navs={connections:['plug','Connections'],pulse:['pulse','Team pulse'],work:['work','My work'],pr:['pr','Reviews'],build:['build','Builds']}
 const sources={all:'All sources',gh:'GitHub',bb:'Bitbucket',stars:'Favourites'}
-const ranges=['Today','Yesterday','Last 7 days']
+const ranges=['Today','Yesterday','Last 7 days','Yesterday 6 PM to now']
+function dateWindow(index=period,now=new Date()){
+ const start=new Date(now)
+ start.setHours(0,0,0,0)
+ const midnight=start.getTime()
+ if(index===2)start.setDate(start.getDate()-6)
+ if(index===1||index===3)start.setDate(start.getDate()-1)
+ if(index===3)start.setHours(18,0,0,0)
+ return [start.getTime(),index===1?midnight:0]
+}
 const types={all:'All activity',push:'Pushes',pr:'Pull requests',build:'Builds'}
 const live=!!window.LOCAL_BRANCHVIEW
 let people=['Arjun Mehta','Priya Shah','Daniel Kim','Neha Rao','Sofia Chen','Rohan Patel']
 let topics=['Agent memory','Interactive chat','Threat detection','API performance']
 let repos=[['agent-core','gh'],['web-console','gh'],['security-api','bb']]
-const palette=['#8a63ed','#4188ed','#0da97c','#f28b36'],symbols=['bot','panels','shield','bolt']
+const palette=['var(--chart-2)','var(--chart-4)','var(--chart-1)','var(--chart-3)'],symbols=['bot','panels','shield','bolt']
 const tint=i=>palette[i%4]
 let briefs=[],tab='features',events=[],page='pulse',period=0,source='all',filter='all',mode='map',limit=6,step=0,stack=[],warnings=[],last=null,seen=0
 let tasks=live?[]:[{id:1,title:'Review memory retrieval PR',type:'Review',ref:'pr482',done:false},{id:2,title:'Investigate failed API build',type:'Build',ref:'build318',done:false},{id:3,title:'Draft chat widget spec',done:false},{id:4,title:'Share standup notes',done:true}]
 const key='branchview.tasks.'+(live?'local':'demo')
+let autoPriority=localRead('.autoPriority',false)===true
 if(!live)tasks=localRead('',tasks)
 function add(kind,p,t,r,title,id,status,min,description='',day=0){
  const time=Date.now()-min*60000-day*86400000
@@ -68,7 +78,12 @@ for(let d=1;d<=6;d++){
 }
 }
 const unique=(a,k)=>[...new Set(a.map(e=>e[k]))].sort((a,b)=>a-b)
-const subset=()=>events.filter(e=>tracking(scopes[e.r])&&visible(e)&&e.day>=0&&e.day<7&&(period===2||period===e.day)&&(source==='all'||(source==='stars'?starred(e.r):repos[e.r][1]===source)))
+function subset(){
+ const [start,end]=dateWindow()
+ return events.filter(e=>tracking(scopes[e.r])&&visible(e)&&
+  (live||period===3?e.time>=start&&e.time<(end||Infinity):e.day>=0&&e.day<7&&(period===2||period===e.day))&&
+  (source==='all'||(source==='stars'?starred(e.r):repos[e.r][1]===source)))
+}
 const count=(a,k)=>a.filter(e=>e.kind===k).length
 const label=(n,name)=>n+' '+(n!==1&&name==='repository'?'repositor':name)+(n===1?'':name==='push'?'es':name==='repository'?'ies':'s')
 let avatarAI=false
@@ -136,7 +151,7 @@ function avatar(i){
  if(Number.isInteger(choice)&&choice>=0&&choice<12)return illustration(choice)
  if(typeof choice==='string'&&choice.startsWith('data:image/jpeg;base64,'))return '<img class="face" alt="" src="'+esc(choice)+'">'
  const initials=people[i].trim().split(/[ ._-]+/).filter(Boolean).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase()
- return '<span class="face initial" aria-hidden="true" style="background:'+tint(i)+'20">'+esc(initials)+'</span>'
+ return '<span class="face initial" aria-hidden="true" style="background:color-mix(in oklch,'+tint(i)+' 18%,var(--card))">'+esc(initials)+'</span>'
 }
 function photoEditor(i){
  const choice=portrait(i)
@@ -201,31 +216,58 @@ function navOverlay(open){
 const html=document.documentElement
 const smallScreen=()=>matchMedia('(max-width: 900px)').matches
 html.dataset.theme=localRead('.appearance','light')
-document.body.classList.toggle('folded',localRead('.folded',false))
+document.body.classList.toggle('folded',localRead('.folded',true))
+const sidebarHint=$('#sidebarHint')
+function hideSidebarHint(){sidebarHint.hidden=true}
+function showSidebarHint(e){
+ const button=e.target.closest('#sidebar button[aria-label]')
+ if(!button||smallScreen()||!document.body.classList.contains('folded')||panel.open)return hideSidebarHint()
+ const r=button.getBoundingClientRect()
+ sidebarHint.textContent=button.getAttribute('aria-label')
+ sidebarHint.hidden=false
+ sidebarHint.style.top=Math.max(6,Math.min(innerHeight-sidebarHint.offsetHeight-6,r.top+(r.height-sidebarHint.offsetHeight)/2))+'px'
+}
+for(const event of ['mouseover','focusin'])$('#sidebar').addEventListener(event,showSidebarHint)
+for(const event of ['mouseleave','focusout','click'])$('#sidebar').addEventListener(event,hideSidebarHint)
+document.addEventListener('scroll',hideSidebarHint,true)
+window.addEventListener('resize',hideSidebarHint)
 function navItem(k,icon,title,n=0){
  const active=page===k&&(k!=='work'||boardFilter==='all')||k===boardFilter&&page==='work'
  return `<button data-do="go:${k}" title="${title}" aria-label="${title}" ${active?'aria-current="page"':''}>${ic(icon,18)}<span>${title}</span>${n?'<em>'+n+'</em>':''}</button>`
 }
+function sidebarRepos(){
+ const activity=new Map()
+ for(const e of events){
+  if(!tracking(scopes[e.r])||!visible(e)||!(e.day>=0&&e.day<7))continue
+  const stats=activity.get(e.r)||{count:0,last:0}
+  stats.count++
+  stats.last=Math.max(stats.last,e.time||0)
+  activity.set(e.r,stats)
+ }
+ return [...activity.keys()].sort((a,b)=>activity.get(b).count-activity.get(a).count||
+  activity.get(b).last-activity.get(a).last||repos[a][0].localeCompare(repos[b][0])).slice(0,5)
+}
 function shell(){
- const wait=sessions.filter(s=>s.status==='Needs approval').length,mine=actionable().filter(isMine).length
- const side=$('#sidebar'),current=boardFilter!=='all'&&page==='work'?(boardFilter==='read'?'Reading list':'Sessions'):navs[page][1]
- const trackedIds=scopes.map((v,i)=>tracking(v)?i:-1).filter(i=>i!==-1).sort(firstStars)
+ hideSidebarHint()
+ const mine=actionable().filter(isMine).length
+ const side=$('#sidebar'),current=boardFilter!=='all'&&page==='work'?'Reading list':navs[page][1]
  const items=[['pulse','pulse','Team pulse'],['work','board','My work'],['pr','pr','Reviews',mine],['build','build','Builds']]
  side.innerHTML=`<div class="shead"><button data-do="go:pulse" class="brand" title="Branchview" aria-label="Branchview"><img alt="" width="32" height="32" src="logo.svg"><span>Branchview</span></button>${action('sidebar',ic('x'),'iconbtn onlymobile','Close sidebar')}</div>
  <div class="sbody">${action('search',ic('search',17)+'<span>Search</span><kbd>'+(/Mac|iPhone|iPad/.test(navigator.platform)?'⌘ K':'Ctrl K')+'</kbd>','find','Search and commands')}
  <nav aria-label="Workspace"><div class="caption">Workspace</div>
  ${items.map(v=>navItem(...v)).join('')}
- ${navItem('sessions','terminal','Sessions',wait)}${navItem('read','book','Reading list')}</nav>
+ ${navItem('read','book','Reading list')}</nav>
  <div class="repoNav"><div class="caption">Repositories${action('repos',ic('sliders',15),'small','Manage repositories')}</div>
  ${stars.size?action('favourites',ic('star',17)+'<span>Favourites</span><em>'+stars.size+'</em>','repoitem favshortcut'+(source==='stars'?' current':''),'Favourites'):''}
- ${trackedIds.slice(0,5).map(i=>action('openrepo:'+i,ic(repos[i][1],17)+'<span>'+esc(repos[i][0].split('/').at(-1))+'</span>'+(starred(i)?ic('star',15):scopes[i]==='watch'?ic('eye',15):''),'repoitem',repos[i][0])).join('')}
+ ${sidebarRepos().map(i=>action('openrepo:'+i,ic(repos[i][1],17)+'<span>'+esc(repos[i][0].split('/').at(-1))+'</span>'+(starred(i)?ic('star',15):scopes[i]==='watch'?ic('eye',15):''),'repoitem',repos[i][0])).join('')}
  ${action('repos',ic('folder',17)+'<span>All repositories</span><em>'+repos.length+'</em>','repoitem','All repositories')}</div></div>
  <div class="sfoot">${action('go:connections',ic('plug',17)+'<span>Connections</span>','slink'+(page==='connections'?' current':''),'Connections')}${action('demo',ic('clock',17)+'<span>Refresh settings</span>','slink','Refresh settings')}
  <button class="account" data-do="about" aria-label="Workspace details"><span class="accountico">${ic(live?'terminal':'layers',18)}</span><span><b>${live?'Local workspace':'Demo workspace'}</b><small>${tracked()} tracked ${tracked()===1?'repo':'repos'}</small></span>${ic('info',16)}</button></div>`
+ for(const button of $$('#sidebar button[aria-label]'))button.removeAttribute('title')
  const time=last?last.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):''
  $('header').innerHTML=`<div class="crumbs">${action('sidebar',ic(smallScreen()?'menu':'panel',19),'iconbtn','Toggle sidebar')}<img alt="Branchview" class="onlymobile" src="logo.svg" width="26" height="26"><i></i><span>Workspace</span>${ic('right',14)}<b>${current}</b></div>
- <div class="tools"><span class="syncstamp">${busy?'Refreshing…':time?'Updated '+time:'Not refreshed'}</span>
- <div class="syncgroup">${action('refresh',ic('refresh',15)+'<span>Refresh</span>',busy?'spinning':'','Refresh now')}${action('demo','<span>'+(cadence?cadence+' min':'Manual')+'</span>'+ic('down',14),'interval','Refresh interval')}</div>
+ <div class="tools"><span class="syncstamp">${busy?'Checking activity…':time?(cachedActivity?'Cached ':live&&!prOnly?'Full activity ':'Updated ')+time:'Not refreshed'}</span>
+ <div class="syncgroup">${action('refresh',ic('refresh',15)+'<span>'+(live?'Refresh PRs':'Refresh')+'</span>',busy?'spinning':'',live?'Refresh PRs':'Refresh now')}${live&&!forcePRs?action('refresh:full','Full refresh','fullOnce','Full refresh'):''}${action('demo','<span>'+(cadence?cadence+' min':'Manual')+'</span>'+ic('down',14),'interval','Refresh interval')}</div>
  ${action('search',ic('search',19),'iconbtn onlymobile','Search')}
  ${action('theme',ic(html.dataset.theme==='dark'?'sun':'moon',18),'iconbtn','Switch colour theme')}
  <button id="bell" title="PR alerts" data-do="notifications" class="iconbtn"></button></div>`
@@ -234,19 +276,21 @@ function shell(){
  counter()
 }
 function openPage(k){
- page=['read','sessions'].includes(k)?'work':k;dueFilter='all';featureLimit=8;briefLimit=5
+ showArchive=false;boardQuery=''
+ page=k==='read'?'work':k;dueFilter='all';featureLimit=8;briefLimit=5
  boardFilter=page==='work'&&k!=='work'?k:'all'
  queue='mine';filter='all';limit=10;buildFilter='All';largeMap=false
+ if(live&&['pulse','pr'].includes(page)&&(!last||isStale())&&tracked()&&!busy&&!delayed&&!staleHost)refresh()
  render();$('#content').classList.remove('reveal');void $('#content').offsetWidth;$('#content').classList.add('reveal');window.scrollTo(0,0);$('#content').focus({preventScroll:true})
 }
 function headline(a){
- const label=page==='work'&&boardFilter!=='all'?(boardFilter==='read'?'Reading list':'Sessions'):navs[page][1]
+ const label=page==='work'&&boardFilter!=='all'?'Reading list':navs[page][1]
  const filters=action('source',ic(source==='all'?'layers':source==='stars'?'star':source,16)+sources[source]+ic('down',14),'outline')+action('date',ic('calendar',16)+ranges[period]+ic('down',14),'outline')
  let top=page==='connections'?action('addRepos',ic('plus',17)+(live?'Add repositories':'Create local config'),'primary'):page==='work'?action(boardFilter==='read'?'new:0:read':'new',ic('plus',17)+(boardFilter==='read'?'Save a link':'Add card'),'primary'):
- page==='pr'&&queue!=='all'?action('notifications',ic('bell',16)+'PR alerts','outline'):filters
+ page==='pr'&&queue!=='all'?action('date',ic('calendar',16)+ranges[period]+ic('down',14),'outline')+action('notifications',ic('bell',16)+'PR alerts','outline'):filters
  if(page==='work'&&boardFilter==='all')top=action('standup',ic('clipboard',17)+'Standup','outline')+top
- if(page==='pulse')top+=action('ai',ic('sparkle',17)+'AI brief','primary magic')
- const sub=page==='connections'?'Check provider access, refresh costs and optional integrations.':page==='work'?({all:'Track your tasks, reviews and coding sessions.',read:'Save articles and videos to revisit on your board.',sessions:'Connect local work to the cards on your board.'})[boardFilter]:
+ if(live&&canAdd)top=action('ask',ic('sparkle',17)+'Ask AI','outline')+top
+ const sub=page==='connections'?'Check provider access, refresh costs and optional integrations.':page==='work'?({all:showArchive?'Restore a card to return it to its list.':tasks.length?'':'Start with a card and paste checklist items one per line.',read:'Save articles and videos to revisit on your board.'})[boardFilter]:
  page==='pr'?'Review requests, assignments and pull requests in watched repositories.':page==='build'?'Pipeline results across your tracked repositories.':''
  return `<div class="heading"><div><h1>${label}${live?'':'<small class="samplemark">Demo</small>'}</h1>${sub?'<p>'+sub+'</p>':''}</div><div class="controls">${top}</div></div>`
 }
@@ -272,7 +316,7 @@ function spark(a,k,color){
  return `<svg class="spark" viewBox="0 0 100 36" width="96" height="35" aria-hidden="true" style="color:${color}"><defs><linearGradient id="grad${k}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".21"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs><path d="${d} L 99 36 H0Z" fill="url(#grad${k})"/><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`
 }
 function metrics(a){
- const info=[['people','Contributors','#8562eb'],['push',live?'Code changes':'Pushes','#3688ef'],['pr','Pull requests','#0ba97b'],['build','Builds','#f18e37']]
+ const info=[['people','Contributors','var(--chart-1)'],['push',live?'Code changes':'Pushes','var(--chart-2)'],['pr','Pull requests','var(--chart-3)'],['build','Builds','var(--chart-4)']]
  return '<section class="metrics">'+info.map(([k,name,c])=>{
   if(prOnly&&['build','push'].includes(k))return action('demo','<span class="metaname">'+ic(k,16)+name+'</span><span class="pausedmetric">Paused · PR-only mode</span>','metric')
   const countHere=k==='people'?unique(a,'p').length:count(a,k)
@@ -282,42 +326,101 @@ function metrics(a){
 function focusCard(full=false){
  let items=[]
  const failed=lastFailures(subset())
- const approval=sessions.filter(s=>s.status==='Needs approval')
  const reviews=actionable().filter(isMine)
  for(const e of reviews)items.push(['event:'+e.ref,'pr','#8167eb',e.title,repos[e.r][0]+' #'+e.id+' · '+(e.reason||'Review requested')])
- for(const s of approval)items.push(['session:'+s.id,'terminal','#dc8921',s.name,s.tool+' · Needs approval'])
  for(const e of failed)items.push(['event:'+e.ref,'failed','#e45c57',e.title,repos[e.r][0]+' · Build failed'])
  const entry=([cmd,icon,c,title,meta])=>action(cmd,`<span class="flag" style="--c:${c}">${ic(icon,17)}</span><span><b>${esc(title)}</b><small>${esc(meta)}</small></span>`,'attentionrow')
  const rows=full?drawerRows(items,entry):items.slice(0,5).map(entry).join('')
  return `<section class="card attentioncard"><div class="cardtop"><h2>Needs attention <small>${items.length}</small></h2></div>
- ${rows||empty('No review, approval or build issues in this snapshot.')}
+ ${rows||empty('No review or build issues in this snapshot.')}
  ${!full&&items.length>5?action('attention','View all '+items.length,'more'):''}</section>`
 }
 function activityCard(a){
  if(grouped.length>12)return '<section class="card activitycard"><div class="cardtop"><h2>Recent activity</h2>'+action('filter',types[filter]+ic('down',15),'outline compact')+'</div>'+feed(a.filter(e=>filter==='all'||e.kind===filter))+'</section>'
  return `<section class="card activitycard"><div class="cardtop"><h2>${tab==='features'?'Feature briefs':'Recent activity'}</h2><div class="switch">${action('features','Briefs',tab==='features'?'selected':'')}${action('activity','Feed',tab==='activity'?'selected':'')}</div></div>${tab==='features'?featureList(a):'<div class="filterbar">'+action('filter',types[filter]+ic('down',15),'outline compact')+'</div>'+feed(a.filter(e=>filter==='all'||e.kind===filter))}</section>`
 }
-function mapCard(a){
- const oversized=unique(a,'p').length>12||unique(a,'t').length>12||unique(a,'r').length>8
+const savedHidden=localRead('.mapHidden',[])
+const mapHidden=new Set(Array.isArray(savedHidden)?savedHidden:[])
+const savedRepos=localRead('.mapHiddenRepos',[])
+const mapHiddenRepos=new Set(Array.isArray(savedRepos)?savedRepos:[])
+const mapEvents=a=>a.filter(e=>!mapHidden.has(people[e.p])&&!mapHiddenRepos.has(repoKey(e.r)))
+const tooLarge=a=>['p','t','r'].some(k=>unique(a,k).length>100)
+function mapReposPanel(){
+ const ids=unique(subset(),'r').sort((a,b)=>repoLeaf(a).localeCompare(repoLeaf(b)))
+ return '<div class="pad"><p>Choose repositories to show in Map and List. Your tracking settings stay the same.</p>'+
+ action('showAllRepos','Show all repositories','outline compact')+
+ ids.map(i=>`<label class="mapPerson"><input type="checkbox" data-map-repo="${esc(repoKey(i))}" ${mapHiddenRepos.has(repoKey(i))?'':'checked'}><span>${esc(repoLeaf(i))}<small>${esc(sources[repos[i][1]])} · ${esc(repos[i][0])}</small></span></label>`).join('')+
+ (ids.length?'':empty('No repositories in this view.'))+action('close','Done','primary')+'</div>'
+}
+function saveMapRepos(){
+ if(!remember('.mapHiddenRepos',[...mapHiddenRepos]))toast('Repository changes apply to this tab only')
+ render()
+}
+const repoLeaf=i=>repos[i][0].split('/').at(-1)
+const mapTopic=i=>smartNames[i]||topicName(i).replace(/^Unassigned · [^/]+\//,'Unassigned · ')
+function mapPeoplePanel(){
+ const names=[...new Set([...subset().map(e=>people[e.p]),...mapHidden])].sort((a,b)=>a.localeCompare(b))
+ return '<div class="pad"><p>Uncheck people to hide their activity in Map and List. This preference stays in this browser.</p>'+
+ action('showAllPeople','Show everyone','outline compact')+
+ names.map(name=>`<label class="mapPerson"><input type="checkbox" data-map-person="${esc(name)}" ${mapHidden.has(name)?'':'checked'}>${esc(name)}</label>`).join('')+
+ (names.length?'':empty('No contributors in this view.'))+action('close','Done','primary')+'</div>'
+}
+function saveMapPeople(){
+ if(!remember('.mapHidden',[...mapHidden]))toast('Contributor changes apply to this tab only')
+ render()
+}
+document.addEventListener('change',e=>{
+ const repo=e.target.dataset.mapRepo
+ if(repo!==undefined){
+  if(e.target.checked)mapHiddenRepos.delete(repo)
+  else mapHiddenRepos.add(repo)
+  saveMapRepos();return
+ }
+ const name=e.target.dataset.mapPerson
+ if(name===undefined)return
+ if(e.target.checked)mapHidden.delete(name)
+ else mapHidden.add(name)
+ saveMapPeople()
+})
+function mapCard(all){
+ const a=mapEvents(all)
+ const smart=smartMapTools(a)
+ const hidden=new Set(all.filter(e=>mapHidden.has(people[e.p])).map(e=>e.p)).size
+ const excluded=unique(all,'r').filter(i=>mapHiddenRepos.has(repoKey(i))).length
+ const picker=action('mapPeople',ic('people',16)+'<span>People</span>'+(hidden?' '+hidden+' hidden':''),'outline compact mapPicker','Choose contributors shown on the work map')
+
+ const repoPicker=action('mapRepos',ic('folder',16)+'<span>Repos</span>'+(excluded?' '+excluded+' hidden':''),'outline compact mapPicker','Choose repositories shown on the work map')
+ const oversized=tooLarge(a)
  const current=oversized?'list':mode
- const contents=!a.length?empty(live&&!last?'Choose repositories in the sidebar and refresh to load the map.':'No activity in this view.'):current==='map'?map(a):compactList()
- return `<section class="card workmap${largeMap?' expanded':''}"><div class="cardtop"><h2>Work map ${action('info',ic('info',15),'small','How to read the work map')}</h2><div class="maptools"><div class="switch">${['map','list'].map(m=>action(m,ic(m==='map'?'network':'list',16)+(m==='map'?'Map':'List'),current===m?'selected':'')).join('')}</div>${action('expand',ic(largeMap?'restore':'fullscreen',17),'iconbtn',largeMap?'Restore map':'Expand map')}</div></div>${contents}</section>`
+ const notice=oversized&&mode==='map'?'<p class="mapLimit">Showing List. Narrow the filters to 100 or fewer people, features and repositories per column to see the map.</p>':''
+ const contents=!a.length&&all.length?empty('No activity matches these filters. '+(hidden?action('showAllPeople','Show everyone','textlink'):'')+' '+(excluded?action('showAllRepos','Show all repositories','textlink'):'')):!a.length?empty(live&&!last?'Choose repositories in the sidebar and refresh to load the map.':'No activity in this view.'):current==='map'?map(a):compactList(hidden||excluded?featureGroups(groupByTopic(a)):grouped)
+ return `<section class="card workmap${largeMap?' expanded':''}"><div class="cardtop"><h2>Work map ${action('info',ic('info',15),'small','How to read the work map')}</h2><div class="maptools">${picker}${repoPicker}${smart.button||''}<div class="switch">${['map','list'].map(m=>action(m,ic(m==='map'?'network':'list',16)+(m==='map'?'Map':'List'),current===m?'selected':'')).join('')}</div>${action('expand',ic(largeMap?'restore':'fullscreen',17),'iconbtn',largeMap?'Restore map':'Expand map')}</div></div>${smart.info||''}${notice}<div class="mapScroll" tabindex="0" role="region" aria-label="Work map activity">${contents}</div></section>`
 }
 function builds(a){
  const rows=a.filter(e=>e.kind==='build'),options=['All','Failed','Running','Passed']
- if(prOnly)return '<section class="card pad"><h3>Builds are paused</h3><p>PR-only mode skips builds and commits. Turn it off in Refresh settings. Then refresh the workspace.</p>'+action('demo','Refresh settings','outline')+'</section>'
+ if(prOnly)return '<section class="card pad"><h3>Builds</h3>'+(forcePRs?'<p>This host allows PR-only refreshes.</p>':'<p>Load builds, commits and pull requests for '+esc(ranges[period])+'. Your next refresh will check PRs only.</p>'+action('refresh:full','Full refresh','primary'))+'</section>'
  return `<section class="card buildpage"><div class="cardtop"><div class="switch">${options.map(v=>action('builds:'+v,v+' '+rows.filter(e=>v==='All'||e.status===v).length,buildFilter===v?'selected':'')).join('')}</div></div>
  ${feed(rows.filter(e=>buildFilter==='All'||e.status===buildFilter))}</section>`
 }
 function render(){
+ const scrolls=$$('.mapScroll,.board,.board .lane').map(el=>[el.scrollLeft,el.scrollTop])
  const active=document.activeElement
  const lastControl=active?.dataset?.do
+ const selection=active?.id==='boardQuery'?[active.selectionStart,active.selectionEnd]:null
  const a=subset()
  shell()
  prepareFeatures(a)
- const content=page==='connections'?connections():page==='pulse'?metrics(a)+mapCard(a)+'<div class="lower">'+activityCard(a)+focusCard()+'</div>':page==='work'?board():page==='pr'?queues():builds(a)
+ const content=page==='connections'?connections():page==='pulse'?dailyBrief()+metrics(a)+mapCard(a)+'<div class="lower">'+activityCard(a)+focusCard()+'</div>':page==='work'?board():page==='pr'?queues():builds(a)
  $('#content').innerHTML=headline(a)+syncReport()+content
+ if(selection&&!panel.open){
+  const field=$('#boardQuery')
+  field?.focus({preventScroll:true})
+  field?.setSelectionRange(...selection)
+ }
  setMapFocus()
+ $$('.mapScroll,.board,.board .lane').forEach((el,i)=>{
+  if(scrolls[i])[el.scrollLeft,el.scrollTop]=scrolls[i]
+ })
  draw()
  if(!panel.open&&lastControl&&!active.isConnected){
   const next=$$('[data-do]').find(el=>el.dataset.do===lastControl&&el.offsetWidth>0)
@@ -341,33 +444,40 @@ function featureDetail(t,matches){
  <p>${label(prs.length,'PR')} · ${merged} merged · ${unique(matches,'r').length===1?'1 repository':unique(matches,'r').length+' repositories'}</p>
  ${prs.length?'<div class="progress"><div style="width:'+100*merged/prs.length+'%;background:'+tint(t)+'"></div></div>':''}
  <p>${esc(status)}</p>
- ${latest?.status==='Failed'?action('event:'+latest.ref,'Inspect failed build','outline'):''}
- <div class="tags">${action('follow:'+t,'Add feature to My work','primary')}${prs.length&&(!live||prs.some(e=>eligible.has(e.r)))?action('pickPRs:'+t,'Regroup PRs','outline'):''}</div>
+ <div class="actionGroup">${latest?.status==='Failed'?action('event:'+latest.ref,'Inspect failed build','outline'):''}
+ ${action('follow:'+t,'Add feature to My work','primary')}${prs.length&&(!live||prs.some(e=>eligible.has(e.r)))?action('pickPRs:'+t,'Regroup PRs','outline'):''}</div>
  </div><h4>${ranges[period]} · ${sources[source]} · ${matches.length} updates</h4>`
 }
 function empty(s){return '<div class="empty">'+s+'</div>'}
 function entity(k,i,a){
  let related=a.filter(e=>e[k]===i),b=related.find(e=>e.kind==='build')
  if(k==='p')return avatar(i)+'<b data-short="'+esc(people[i].split(' ')[0])+'">'+esc(people[i])+'</b>'
- if(k==='t')return `<span class="symbol">${ic(symbols[i%4],22)}</span><span><b>${esc(topicName(i))}</b><small data-short="${label(count(related,'pr'),'PR')}">${label(count(related,'push'),live?'change':'push')} · ${label(count(related,'pr'),'PR')}</small></span>`
- return ic(repos[i][1],26)+'<span><b>'+esc(repos[i][0])+'</b><small>'+(b?state(b.status):'No build')+'</small></span>'
+ if(k==='t')return `<span class="symbol">${ic(symbols[i%4],22)}</span><span><b>${esc(mapTopic(i))}</b><small data-short="${label(count(related,'pr'),'PR')}">${label(count(related,'push'),live?'change':'push')} · ${label(count(related,'pr'),'PR')}</small></span>`
+ return ic(repos[i][1],26)+'<span title="'+esc(repos[i][0])+'"><b>'+esc(repoLeaf(i))+'</b><small>'+(b?state(b.status):'No build')+'</small></span>'
 }
 function map(a){
  const ids=['p','t','r'].map(k=>unique(a,k))
- const h=Math.max(largeMap?innerHeight-190:322,ids[0].length*54,ids[1].length*80,ids[2].length*85)
+ const h=Math.max(largeMap?innerHeight-190:322,ids[0].length*47,ids[1].length*64,ids[2].length*64)
  return `<div class="graph" style="--height:${h}px"><svg class="wires" aria-hidden="true"></svg>${['p','t','r'].map((k,j)=>`<div class="col ${k}"><div class="clabel">${['Contributors','Features','Repositories'][j]} <span>${ids[j].length}</span></div><div class="nodes">${ids[j].map(i=>`<button class="node" style="--c:${tint(i)}" data-node="${k+i}" data-do="node:${k}:${i}">${entity(k,i,a)}</button>`).join('')}</div></div>`).join('')}</div>`
 }
 function draw(){
  const host=$('.graph');if(!host)return
  const frame=host.getBoundingClientRect(),links=new Map()
- for(const {p,t,r} of subset()){
+ for(const {p,t,r} of mapEvents(subset())){
   links.set('p'+p+'t'+t,['p'+p,'t'+t,t])
   links.set('t'+t+'r'+r,['t'+t,'r'+r,t])
  }
  const pairs=[...links.values()]
- const rect=n=>document.querySelector('[data-node="'+n+'"]').getBoundingClientRect()
+ const boxes=new Map($$('.graph .node').map(el=>[el.dataset.node,el.getBoundingClientRect()]))
+ const adjacent=[new Map(),new Map()]
+ for(const pair of pairs)for(const j of [0,1]){
+  const group=adjacent[j]
+  if(!group.has(pair[j]))group.set(pair[j],[])
+  group.get(pair[j]).push(pair[1-j])
+ }
+ for(const side of adjacent)for(const group of side.values())group.sort((a,b)=>boxes.get(a).top-boxes.get(b).top)
  function end(n,j,other){
-  const b=rect(n),group=pairs.filter(pair=>pair[j]===n).map(pair=>pair[1-j]).sort((a,b)=>rect(a).top-rect(b).top)
+  const b=boxes.get(n),group=adjacent[j].get(n)
   const dy=(group.indexOf(other)-(group.length-1)/2)*Math.min(14,(b.height-16)/group.length)
   return [(j?b.left:b.right)-frame.left,b.top-frame.top+b.height/2+dy]
  }
@@ -379,10 +489,11 @@ function draw(){
 }
 function highlight(node){
  $('.graph')?.classList.toggle('tracing',!!node)
- const matches=node?subset().filter(e=>node[0]+e[node[0]]===node):subset()
+ const matches=mapEvents(subset()).filter(e=>!node||node[0]+e[node[0]]===node)
  const linked=new Set(matches.flatMap(e=>['p'+e.p,'t'+e.t,'r'+e.r]))
  $$('.node').forEach(el=>el.classList.toggle('dim',!linked.has(el.dataset.node)))
- $$('.wires g').forEach(el=>el.classList.toggle('dim',!matches.some(e=>[el.dataset.l,el.dataset.r].every(n=>n[0]+e[n[0]]===n))))
+ const edges=new Set(matches.flatMap(e=>['p'+e.p+'t'+e.t,'t'+e.t+'r'+e.r]))
+ $$('.wires g').forEach(el=>el.classList.toggle('dim',!!node&&!edges.has(el.dataset.l+el.dataset.r)))
 }
 function feed(a){return a.length?a.slice(0,limit).map(row).join('')+(a.length>limit?action('more','Show more','more'):''):empty('No matching activity.')}
 const verbs={push:live?'committed':'pushed',pr:live?'updated':'opened',build:'triggered'}
@@ -438,11 +549,11 @@ function show(cmd,again=false){
  if(type==='repoDetail'){
   title=esc(repos[a][0])
   const matches=events.filter(e=>visible(e)&&e.r==a&&e.day>=0&&e.day<7)
-  body='<p>'+sources[repos[a][1]]+' · Last 7 days · '+(scopes[a]==='watch'?'Watching PRs':'Brief only')+'</p>'+drawerRows(matches,row,'No recent events.')
+  body='<p>'+sources[repos[a][1]]+' · '+ranges[period]+' · '+(scopes[a]==='watch'?'Watching PRs':'Brief only')+'</p>'+(!last&&live?action('go:pulse','Load team activity','primary'):drawerRows(matches,row,'No recent events.'))
  }
  if(type==='node'){
   let matches=subset().filter(e=>e[a]==b)
-  title=esc(a==='t'?topicName(b):a==='p'?people[b]:repos[b][0])
+  title=esc(a==='t'?mapTopic(b):a==='p'?people[b]:repos[b][0])
   if(a==='t')body=featureDetail(Number(b),matches)
   else body='<div class="summary">'+entity(a,+b,matches)+(a==='p'?action('avatar:'+b,ic('camera',16)+'Edit avatar','outline compact'):'')+'</div><p>'+ranges[period]+' · '+sources[source]+'</p><div class="tags">'+relatedTags(matches,a,b)+'</div>'
   body+=drawerRows(matches,row)
@@ -464,8 +575,8 @@ function show(cmd,again=false){
   ${e.status?(e.kind==='build'?state(e.status):'<b>'+esc(e.status)+'</b>'):''}
   <p>${esc(topicName(e.t))}${e.branch?' · '+esc(e.branch):''}</p>
   ${e.description?'<p>'+esc(e.description)+'</p>':''}
-  ${task?action('edit:'+task.id,ic('work')+'Saved in My work','outline'):action('add:'+a,ic('plus')+'Add to My work','primary')}
-  ${e.url&&/^https:\/\/(github\.com|bitbucket\.org)\//.test(e.url)?'<a rel="noreferrer" target="_blank" class="outline" href="'+esc(e.url)+'">View on '+sources[src]+'</a>':''}</div>
+  <div class="actionGroup">${task?action('edit:'+task.id,ic('work')+'Saved in My work','outline'):action('add:'+a,ic('plus')+'Add to My work','primary')}
+  ${e.url&&/^https:\/\/(github\.com|bitbucket\.org)\//.test(e.url)?'<a rel="noreferrer" target="_blank" class="outline" href="'+esc(e.url)+'">View on '+sources[src]+'</a>':''}</div></div>
   <h4>Other activity on this feature</h4>${events.filter(o=>visible(o)&&o.t===e.t&&o!==e).slice(0,6).map(row).join('')||empty('No other items yet.')}`
  }
  if(type==='search'){title='Search and commands';body='<div class="qbox">'+ic('search',21)+'<input type="text" autocomplete="off" id="query" aria-label="Search" placeholder="Search tasks, PRs, people or commands…"><kbd>Esc</kbd>'+action('close',ic('x',18),'iconbtn','Close search')+'</div><div id="results">'+searchItems('')+'</div>';focus='#query'}
@@ -479,16 +590,18 @@ function show(cmd,again=false){
  if(type==='about'){title=live?'Local workspace':'Demo workspace';body='<div class="pad"><p>'+(live?'Your board is stored on the host. Repository data loads when you refresh.':'This workspace uses sample activity. Refresh simulates a new pull request. Your demo cards stay in this browser.')+'</p><p>'+tracked()+' tracked repositories out of '+repos.length+'</p>'+action('repos','Manage repositories','outline')+'</div>'}
  if(type==='attention'){title='All items';body=focusCard(true)}
  panel.classList.toggle('palette',type==='search')
+ if(type==='wizard'&&live&&canAdd){title='Setup wizard';body=wizardPanel()}
  const extra=panelContent(type,a)
  if(extra)[title,body]=extra
- if(type==='new'||type==='edit'||type==='newSession'||type==='subcard'){
+ if(type==='new'||type==='edit'){
   let t=type==='edit'?tasks.find(t=>t.id==a):null,e=events.find(e=>visible(e)&&e.ref===t?.ref)
-  const parentId=type==='subcard'?Number(a):undefined
-  title=t?(t.parentId?'Edit subcard':'Edit card'):parentId?'New subcard':'New card'
-  body=editor(t,parentId?0:+a||0,b==='read'||boardFilter==='read',type==='newSession'?a:'',parentId)+(e?'<h4>Linked activity</h4>'+row(e):'')
+  title=t?'Edit card':'New card'
+  body=editor(t,type==='new'&&a!==undefined&&b!=='read'?+a:boardLists().indexOf('To do'),b==='read'||boardFilter==='read')+(e?'<h4>Linked activity</h4>'+row(e):'')
   if(t?.feature && subset().some(ev=>topicName(ev.t)===t.feature))body+='<div class="pad">'+action('node:t:'+subset().find(ev=>topicName(ev.t)===t.feature).t,'Open feature brief','outline')+'</div>'
   focus='#name'
  }
+ if(type==='mapRepos'){title='Work map repositories';body=mapReposPanel()}
+ if(type==='mapPeople'){title='Work map contributors';body=mapPeoplePanel()}
  if(type==='info'){
   title='Reading the work map'
   body='<div class="pad"><h3>Follow a line</h3><p>Each colour represents a feature. Select a contributor, topic or repository to inspect its activity for this period. Each repository shows its latest build in the selected period.</p><p>Switch to List to see the people and repositories for each feature together.</p><h3>Plan your day</h3><p>Open an activity and select Add to My work. Mark it done when you finish. Your checklist is personal and does not change repository data.</p><p>'+(live?'Feature briefs use the full seven-day snapshot. The evidence below each brief uses your current filters. Grouping uses local rules or your configured model. The snapshot covers recent items only.':'Feature briefs describe the whole feature. Counts use the current filters. All people, briefs and events are examples. Use Refresh to step through new activity.')+'</p></div>'
@@ -496,28 +609,57 @@ function show(cmd,again=false){
  panel.innerHTML=`<div class="cardtop">${stack.length>1?action('back',ic('back'),'iconbtn','Previous panel'):''}<h2 id="paneltitle">${title}</h2>${action('close',ic('x',22),'iconbtn','Close')}</div>${body}`
  if(!panel.open)panel.showModal()
  if(cmd==='setup:ai'||type==='studio'&&avatarAI)readUsage()
+ if(cmd==='setup:phone')phoneAction('status')
  if(cmd==='setup:updates')showBackupStatus()
+ if(cmd==='standup'&&insightsEnabled())openStandup()
+ if(cmd==='ask')askPanelOpened()
  panel.scrollTop=0;if(focus)$(focus).focus();else $('#drawer .cardtop button')?.focus({preventScroll:true})
 }
-panel.addEventListener('close',()=>{if(!panel.open){const secret=$('#oauthSecret');if(secret)secret.value='';const token=$('#providerToken');if(token)token.value='';stack=[];panelTrail=[];analysis=null;applyDelayed()}})
-panel.onclick=e=>{const r=panel.getBoundingClientRect();if(e.target===panel&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))panel.close()}
+panel.addEventListener('close',()=>{
+ if(!panel.open){
+  clearTimeout(phonePoll)
+  const box=$('#phonePanel')
+  if(box)box.replaceChildren()
+ }
+})
+panel.addEventListener('close',()=>{if(!panel.open){const wizard=$('#wizardBox');if(wizard)wizard.remove();const secret=$('#oauthSecret');if(secret)secret.value='';const token=$('#providerToken');if(token)token.value='';stack=[];panelTrail=[];analysis=null;applyDelayed()}})
+function canDismissCard(){
+ return !$('#taskform')?.dataset.modified||confirm('Discard unsaved changes to this card?')
+}
+panel.oncancel=e=>{if(!canDismissCard())e.preventDefault()}
+function outsideDrawer(e){
+ const r=panel.getBoundingClientRect()
+ return e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom
+}
+let pressedInside=false
+document.addEventListener('pointerdown',e=>{pressedInside=panel.open&&!outsideDrawer(e)},true)
+function dismissOutside(e){
+ if(!panel.open||e.detail===0||pressedInside||!outsideDrawer(e))return
+ e.preventDefault()
+ e.stopImmediatePropagation()
+ if(canDismissCard())panel.close()
+}
+document.addEventListener('click',dismissOutside,true)
 panel.oninput=e=>{
- if(['sessionUrl','url'].includes(e.target.id))e.target.setCustomValidity('')
+ if(e.target.form?.id==='taskform')e.target.form.dataset.modified='1'
+ if(e.target.id==='url')e.target.setCustomValidity('')
  if(e.target.id==='repoQuery'){repoQuery=e.target.value;repoLimit=50;$('#repoRows').innerHTML=repoRows();return}
  if(e.target.id!=='query')return
  const q=e.target.value.trim().toLowerCase()
  $('#results').innerHTML=searchItems(q)
 }
 function searchItems(q){
- const cmds=[['go:connections','plug','Connections'],['standup','clipboard','Standup summary'],['go:pulse','pulse','Team pulse'],['go:work','board','My work'],['go:pr','pr','Reviews'],['go:build','build','Builds'],['go:sessions','terminal','Sessions'],['go:read','book','Reading list'],['new','plus','Add a card'],['repos','folder','Manage repositories'],['ai','sparkle','AI brief'],['theme','moon','Switch colour theme'],['demo','clock','Refresh settings']]
+ const cmds=[['go:connections','plug','Connections'],['standup','clipboard','Standup summary'],['go:pulse','pulse','Team pulse'],['go:work','board','My work'],['go:pr','pr','Reviews'],['go:build','build','Builds'],['go:read','book','Reading list'],['new','plus','Add a card'],['repos','folder','Manage repositories'],['ai','sparkle','AI brief'],['theme','moon','Switch colour theme'],['demo','clock','Refresh settings']]
  const links=cmds.filter(c=>c[2].toLowerCase().includes(q)).map(([cmd,icon,label])=>action(cmd,ic(icon,17)+label,'qitem')).join('')
- const cards=tasks.filter(t=>q&&(t.title+' '+(t.note||'')).toLowerCase().includes(q)).slice(0,6).map(t=>action('edit:'+t.id,ic('work',16)+esc(t.title),'qitem')).join('')
+ const cards=tasks.filter(t=>q&&!t.archived&&cardText(t).includes(q)).slice(0,6).map(t=>action('edit:'+t.id,ic('work',16)+esc(t.title),'qitem')).join('')
  const evts=q?events.filter(e=>visible(e)&&[people[e.p],topicName(e.t),repos[e.r][0],sources[repos[e.r][1]],e.title,'#'+e.id,e.status,e.branch].join(' ').toLowerCase().includes(q)).slice(0,40).map(row).join(''):''
  return ((links?'<h4>Commands</h4>'+links:'')+(cards?'<h4>My work</h4>'+cards:'')+(evts?'<h4>Activity</h4>'+evts:''))||empty('No matching items.')
 }
 panel.onsubmit=e=>{
  e.preventDefault()
+ if(e.target.id==='newList'){arrangeList('new');return}
  if(e.target.id==='manualForm'){manualGrouping();return}
+ if(e.target.id==='wizardForm'){wizardAction('verify');return}
  if(e.target.id==='oauthForm'){oauthAction('begin');return}
  if(e.target.id==='providerForm'){connectProvider(e.target);return}
  if(e.target.id==='addReposForm'){addRepositories(e.target);return}
@@ -525,44 +667,35 @@ panel.onsubmit=e=>{
  const name=$('#name').value.trim()
  if(!name){$('#name').focus();return}
  const t=tasks.find(t=>t.id==e.target.dataset.id)
- for(const id of ['url','sessionUrl']){
-  const input=$('#'+id)
-  if(!input)continue
-  if(input.value.trim()&&!validHttps(input.value.trim())){
-   input.setCustomValidity('Use an HTTPS link without a username or password.')
-   input.reportValidity()
-   return
-  }
+ const input=$('#url')
+ if(input.value.trim()&&!validHttps(input.value.trim())){
+  input.setCustomValidity('Use an HTTPS link without a username or password.')
+  input.reportValidity()
+  return
  }
- const field={title:name,due:$('#due').value,priority:$('#priority').value,sessionUrl:$('#sessionUrl').value.trim(),lane:$('#stage').value,done:$('#stage').value==='Done',type:$('#kind').value,note:$('#notes').value,session:$('#linksession').value,url:$('#url').value.trim()}
- if(field.done)field.completedAt=t?.done?t.completedAt||0:Date.now()
- else field.completedAt=0
- const parentId=Number($('#parentCard')?.value||0)
- const titles=($('#subtitles')?.value||'').split('\n').map(s=>s.trim()).filter(Boolean)
- if(titles.some(x=>x.length>2048)){toast('Keep each subcard title under 2,049 characters.');return}
- if(tasks.length+titles.length+(t?0:1)>2500){toast('This board can hold 2,500 cards including subcards.');return}
- if(parentId&&(titles.length||!tasks.some(x=>x.id===parentId&&!x.parentId&&x!==t))){
-  toast('Choose a top-level parent or clear the new subcards.');return
+ const extraFields=readExtras()
+ if(!extraFields)return
+ const field={...extraFields,title:name,url:$('#url').value.trim()}
+ const {id,lane,type}=e.target.dataset
+ if(id&&!t){toast('This card no longer exists.');return}
+ if(!t){
+  if(tasks.length>=2500){toast('This board can hold 2,500 cards.');return}
+  Object.assign(field,{id:nextCardId(),type:type||'Task',priority:field.priority||'P3',due:'',note:''})
+  setColumn(field,boardLists().includes(lane)?lane:'To do')
+  tasks.unshift(field)
  }
- const card=t||{id:nextCardId()}
- if(parentId)card.parentId=parentId
- else delete card.parentId
- Object.assign(card,field)
- if(!t)tasks.unshift(card)
- if(titles.length){
-  const ids=new Set(tasks.map(x=>x.id))
-  let id=Date.now()
-  for(const title of titles){
-   while(ids.has(id))id++
-   tasks.push({id:id++,title,parentId:card.id,type:'Task',lane:'To do',done:false})
-  }
+ const card=t?Object.assign(t,field):field
+ const chosen=$('#cardList')?.value
+ if(t&&chosen&&boardLists()[+chosen]&&columnOf(t)!==boardLists()[+chosen]){
+  setColumn(t,boardLists()[+chosen])
+  delete t.position
  }
- if(parentId||titles.length){boardFilter='all';dueFilter='all'}
- if(boardFilter==='read'&&field.type!=='Read'||boardFilter==='sessions'&&!hasSession(field))boardFilter='all'
- if(!t&&!dueNow(field))dueFilter='all'
+ boardQuery='';showArchive=false
+ if(boardFilter==='read'&&card.type!=='Read')boardFilter='all'
+ if(!t&&!dueNow(card))dueFilter='all'
  panel.close();render();save('Card saved')
  if(page==='work'){
-  if(dueFilter==='today'&&!dueNow(field))focusDueFilter()
+  if(dueFilter==='today'&&!dueNow(card))focusDueFilter()
   else $('[data-do="edit:'+card.id+'"]')?.focus()
  }
 }
@@ -573,11 +706,14 @@ document.onclick=e=>{
  const cmd=btn.dataset.do||'', [op,a,b]=cmd.split(':')
  if(['source','date','filter'].includes(op)){popup(btn,op);return}
  menu.hidden=true
+ if(handleBoardAction(op,a,b,btn))return
+ if(op==='phone'){phoneAction(a);return}
+ if(op==='wizard'){if(!a||a==='again')show('wizard',!!a);else wizardAction(a);return}
  if(op==='oauth'){oauthAction(a,btn);return}
  if(op==='providerChange'||op==='providerDisconnect'){manageProvider(op,a,btn);return}
  if(op==='hostBackup'){createHostBackup(btn);return}
  if(['portability','setup','addRepos','recover','conflict','standup','report','changes'].includes(op)){show(cmd);return}
- if(analysisAction(op,a,b,btn))return
+ if(insightAction(op,a,btn)||askAction(op,a,b,btn)||analysisAction(op,a,b,btn))return
  if(op==='reload'){location.reload();return}
  if(op==='retry'){panel.close();pending.error='';save('Changes saved');return}
  if(op==='backup'){backup();return}
@@ -593,6 +729,9 @@ document.onclick=e=>{
  if(op==='favourites'){source=source==='stars'?'all':'stars';openPage('pulse');return}
  if(op==='theme'){if(panel.open)panel.close();html.dataset.theme=html.dataset.theme==='light'?'dark':'light';remember('.appearance',html.dataset.theme);render();return}
  if(op==='go'||btn.dataset.nav){if(panel.open)panel.close();openPage(a||btn.dataset.nav);return}
+ if(op==='mapPeople'||op==='mapRepos'){show(cmd);return}
+ if(op==='showAllRepos'){mapHiddenRepos.clear();saveMapRepos();if(panel.open)show('mapRepos',true);return}
+ if(op==='showAllPeople'){mapHidden.clear();saveMapPeople();if(panel.open)show('mapPeople',true);return}
  if(op==='expand'){largeMap=!largeMap;render();$('.maptools .iconbtn')?.focus({preventScroll:true});return}
  if(op==='openrepo'){
   show('repoDetail:'+a);return
@@ -613,9 +752,8 @@ document.onclick=e=>{
  if(op==='portrait'){setPortrait(+a,isNaN(+b)?b:+b);return}
  if(op==='repoMore'){repoLimit+=50;$('#repoRows').innerHTML=repoRows();$$('#repoRows select')[repoLimit-50]?.focus();return}
  if(op==='repoTab'){repoLimit=50;repoTab=a;show('repos',true);return}
- if(op==='board'){boardFilter=a;dueFilter='all'}
  if(op==='due'){dueFilter=a;render();focusDueFilter();return}
- if(op==='refresh'){if(panel.open)panel.close();refresh();return}
+ if(op==='refresh'){if(panel.open)panel.close();refresh(a==='fresh',a==='full');return}
  if(op==='clear'){for(const e of notices())read[noticeId(e)]=Date.now();storeRead();counter();show('notifications',true);return}
  if(op==='copy'){
   const field=document.getElementById(a)
@@ -625,7 +763,7 @@ document.onclick=e=>{
   return
  }
  if(op==='cadence'){cadence=Number(a);remember('.interval',cadence);panel.close();scheduleNext()}
- if(['avatar','subcard','newSession','repos','ai','sessions','session','learn','node','related','event','new','edit','demo','search','notifications','info'].includes(op)){show(cmd);return}
+ if(['avatar','repos','ai','learn','node','related','event','new','edit','demo','search','notifications','info'].includes(op)){show(cmd);return}
  if(op==='rowPage'){
   drawerPage+=a==='next'?1:-1
   show(stack.at(-1),true)
@@ -634,6 +772,7 @@ document.onclick=e=>{
   range?.scrollIntoView({block:'center'})
   return
  }
+ if((op==='back'||op==='close')&&!canDismissCard())return
  if(op==='back'){
   const prior=panelTrail.pop()
   drawerPage=prior?.drawerPage??0
@@ -651,8 +790,7 @@ document.onclick=e=>{
  if(op==='close'){panel.close();return}
  if(op==='map'||op==='list'){
   mode=op
-  const m=subset()
-  if(op==='map'&&(unique(m,'p').length>12||unique(m,'t').length>12||unique(m,'r').length>8))toast('Narrow the date, source or repository selection for the map.')
+  if(op==='map'&&tooLarge(mapEvents(subset())))toast('Narrow the date, source or repository selection for the map.')
  }
  if(op==='features'||op==='activity')tab=op
  if(op==='follow'){
@@ -665,7 +803,14 @@ document.onclick=e=>{
  if(op==='more')limit+=12
  if(op==='select'){
   if(a==='source')source=b
-  if(a==='date')period=Number(b)
+  if(a==='date'&&period!==Number(b)){
+   period=Number(b)
+   if(live){
+    remember('.period',period)
+    if(busy)rangePending=true
+    else if(page!=='build'||!prOnly)refresh()
+   }
+  }
   if(a==='filter')filter=b
   limit=6;featureLimit=8;briefLimit=5
  }
@@ -677,7 +822,7 @@ document.onclick=e=>{
   panel.close();save('Added to My work')
  }
  if(op==='delete'){
-  if(!btn.dataset.confirm){btn.dataset.confirm='yes';btn.textContent=tasks.some(x=>x.parentId===+a)?'Remove parent, keep subcards':'Confirm removal';return}
+  if(!btn.dataset.confirm){btn.dataset.confirm='yes';btn.textContent='Confirm removal';return}
   removeTask(+a);panel.close();save('Card removed')
  }
  render()
@@ -685,6 +830,7 @@ document.onclick=e=>{
 }
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!panel.open){
+   hideSidebarHint()
    if(!menu.hidden){$('[data-do="'+menu.dataset.name+'"]')?.focus({preventScroll:true});menu.hidden=true}
    if(document.body.classList.contains('showmenu'))navOverlay(false)
    if(largeMap){largeMap=false;render();$('.maptools .iconbtn')?.focus()}
@@ -714,6 +860,8 @@ async function api(path,body){
 }
 async function start(){
  if(live){
+  const savedPeriod=localRead('.period',0)
+  if(Number.isInteger(savedPeriod)&&ranges[savedPeriod])period=savedPeriod
   people=[];repos=[];topics=[];events=[];types.push='Code changes'
   $('main').innerHTML=empty('Opening your workspace…')
   try{
@@ -721,12 +869,15 @@ async function start(){
    applyCatalog(meta)
    page='work'
    await loadBoard(true)
+   watchCards()
   }catch{$('main').innerHTML=empty('Could not open your board. Check the server and local settings. ')+action('reload','Try again','outline');return}
-  try{sessions=await api('sessions')}catch{warnings.push('Session metadata could not be loaded.')}
  }else{setupSample();upgradeReadMarkers();restoreNames()}
  render();updateSaveState();scheduleNext()
- if(live&&canAdd&&['bb','gh'].some(src=>(details.oauth?.[src]?.selected.length||details[providerName(src)]?.urls.some(row=>row.remembered))&&providerIds(src).length)){
-  await refresh()
+ if(live&&canAdd&&['#setup','#ask','#phone'].includes(window.location?.hash)){
+  const target=window.location.hash==='#phone'?'setup:phone':window.location.hash==='#ask'?'ask':'wizard'
+  window.history.replaceState(null,'',window.location.pathname+window.location.search)
+  show(target)
  }
+
 }
 start()

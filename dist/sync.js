@@ -1,7 +1,26 @@
 'use strict'
 function sameCard(a,b){
- if(!a||!b)return a===b
- return Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>a[k]===b[k])
+ if(a===b)return true
+ if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false
+ const keys=Object.keys(a)
+ return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&sameCard(a[k],b[k]))
+}
+// Keep nested checklist edits separate from the baseline and any in-flight request.
+const copyCards=cards=>JSON.parse(JSON.stringify(cards))
+function mergeChecklistTicks(before,here,there){
+ if(!before?.checklists?.length||!here||!there)return
+ const lists=before.checklists
+ const sameShape=other=>other?.length===lists.length&&lists.every((list,i)=>
+  list.title===other[i].title&&list.items.length===other[i].items.length&&
+  list.items.every((item,j)=>item.text===other[i].items[j].text))
+ if(!sameShape(here.checklists)||!sameShape(there.checklists))return
+ // Merge independent ticks only if neither side changed checklist structure.
+ const {checklists:_,...base}=before,{checklists:mine,...local}=here,{checklists:host,...remote}=there
+ if(!sameCard(base,local)&&!sameCard(base,remote)&&!sameCard(local,remote))return
+ const card=sameCard(base,local)?remote:local
+ return {...card,checklists:lists.map((list,i)=>({title:list.title,items:list.items.map((item,j)=>({
+  text:item.text,done:item.done===mine[i].items[j].done?host[i].items[j].done:mine[i].items[j].done
+ }))}))}
 }
 function mergeCards(original,local,remote,choices={}){
  const [base,mine,host]=[original,local,remote].map(list=>new Map(list.map(card=>[card.id,card])))
@@ -17,8 +36,12 @@ function mergeCards(original,local,remote,choices={}){
   }else if(choices[id]==='host'){
    if(there)cards.push(there)
   }else{
-   conflicts.push({id,here,there,before})
-   if(here)cards.push(here)
+   const merged=mergeChecklistTicks(before,here,there)
+   if(merged)cards.push(merged)
+   else{
+    conflicts.push({id,here,there,before})
+    if(here)cards.push(here)
+   }
   }
  }
  // A concurrent deletion or reparenting must never strand a subcard.
@@ -76,16 +99,32 @@ function save(message=''){
  if(staleHost){pending.error='The host restarted. Download a copy before reloading.';updateSaveState();return}
  if(!pending.other&&!boardBusy&&!pending.error)return saveBoard()
 }
-async function loadBoard(initial=false){
- if(boardBusy||pending.dirty)return
+async function loadBoard(initial=false,watch=false){
+ if(boardBusy||pending.dirty)return 'protected'
  const epoch=pending.epoch
- const data=await api('board')
+ const data=await api(watch?'board?version='+boardVersion:'board')
+ if(watch&&(data.unchanged||busy))return 'unchanged'
  if(!Array.isArray(data.tasks)||!Number.isInteger(data.version))throw new Error('Invalid board')
  if(!initial&&panel.open){
   deferredBoard={epoch,data}
-  return
+  return 'deferred'
  }
- receiveBoard(epoch,data)
+ const changed=data.version!==boardVersion
+ if(!receiveBoard(epoch,data))return 'protected'
+ return changed?'updated':'unchanged'
+}
+let checkingCards=false
+async function checkCards(){
+ if(checkingCards||page!=='work'||document.hidden||panel.open||busy||staleHost||pending.dirty||boardBusy)return
+ checkingCards=true
+ try{
+  if(await loadBoard(false,true)==='updated')render()
+ }catch{/* The next local check retries when the Mac is reachable again. */}
+ finally{checkingCards=false}
+}
+function watchCards(){
+ setInterval(checkCards,10000)
+ document.addEventListener('visibilitychange',checkCards)
 }
 function applyDeferredBoard(){
  if(!deferredBoard)return false
@@ -96,7 +135,7 @@ function applyDeferredBoard(){
 function receiveBoard(epoch,data){
  if(epoch!==pending.epoch||boardBusy||pending.dirty||staleHost)return false
  pending.base=data.tasks
- tasks=data.tasks.map(t=>({...t}))
+ tasks=copyCards(data.tasks)
  boardVersion=data.version
  pending.epoch++
  return true
@@ -105,7 +144,7 @@ function adoptBoard(remote,merged){
  pending.base=remote.tasks
  boardVersion=remote.version
  pending.other=null
- tasks=merged.cards.map(card=>({...card}))
+ tasks=copyCards(merged.cards)
  pending.epoch++
  render()
 }
@@ -118,7 +157,7 @@ async function saveBoard(){
  try{
   while(pending.dirty){
    const epoch=pending.epoch
-   const sent=tasks.map(card=>({...card}))
+   const sent=copyCards(tasks)
    try{
     const result=await api('board',{tasks:sent,version:boardVersion})
     if(result.version!==boardVersion+1)throw new Error('Invalid version')
@@ -151,7 +190,9 @@ function saveRecovery(){
 }
 function summarizeCard(t){
  if(!t)return 'Removed'
- return [t.title,t.parentId?'Under '+(tasks.find(x=>x.id===t.parentId)?.title||t.parentId):'',taskLane(t),t.type,t.note,t.due,t.priority,t.url,t.sessionUrl,t.session].filter(Boolean).join(' · ')
+ const lists=(t.checklists||[]).map(list=>[list.title,...list.items.map(item=>(item.done?'☑ ':'☐ ')+item.text)].join(' ')).join(' · ')
+ return [t.title,t.topic,t.labels?.join(', '),lists,t.archived?'Archived':'',t.listId,
+  t.position!==undefined?'Position '+t.position:'',t.parentId?'Under '+(tasks.find(x=>x.id===t.parentId)?.title||t.parentId):'',taskLane(t),t.type,t.note,t.due,t.priority,t.url].filter(Boolean).join(' · ')
 }
 function reviewConflicts(){
  const list=mergeCards(pending.base,tasks,pending.other.tasks).conflicts

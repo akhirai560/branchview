@@ -12,29 +12,65 @@ Ten pull requests across two repositories might be one feature. Branchview puts 
 
 ## Quick start
 
-### Run from Terminal on a Mac
+### Run from source with hot reload
 
-You need Git and Python 3.10 or newer. Branchview uses the Python standard library. Check with `python3 --version`. On a managed Mac, use your organization’s approved tools and policies.
-
-For a fresh installation, paste this into Terminal. It uses the 0.5.5 preview so the launcher is available even before the changes reach the default branch.
+Use a local checkout containing `dev.py` and Python 3.10 or newer. No app bundle, build, Apple ID or OAuth registration is needed. From the project folder run
 
 ```sh
-git clone --branch v0.5.5-macos.1 https://github.com/akhirai560/branchview.git "$HOME/branchview" &&
-cd "$HOME/branchview" &&
-./branchview
+python3 dev.py
+```
+
+Open the [local setup wizard](http://127.0.0.1:18765/#setup). Leave Terminal running and press Ctrl+C to stop. CSS updates in place. Changes to JavaScript and HTML reload the page. Python changes restart the local server, which invalidates pending setup codes. Finish open edits or use the reload prompt. Never edit real credentials into source files.
+
+Development uses port 18765 and a separate workspace at `~/.branchview-dev`. Set `BV_DEV_HOME` to an absolute directory to override it. Use that same directory on every run. The regular launcher on port 8765 uses a different workspace. For Bitbucket OAuth in development use the callback shown in the wizard’s provider settings on port 18765.
+
+### Setup wizard
+
+On the Mac hosting Branchview, open **Connections → Setup wizard**. The wizard works with one or both providers. Existing credentials are never prefilled.
+
+1. Open **Bitbucket** and enter a workspace or repository URL, such as `https://bitbucket.org/team`. For an Atlassian API token, include the Atlassian email. Leave email blank for a workspace or repository access token. For **GitHub**, enter your personal profile (`https://github.com/username`), an organization (`https://github.com/team`) or one repository (`https://github.com/team/project`). Use a personal access token from the same account as the profile. See [where to create tokens](#where-to-create-tokens).
+2. Choose **Test connections and continue**. The server checks the URL and fetches a repository list, or checks pull request access for an exact repository. Select 1–25 repositories. For a repository missing from the first 25 recent results, rerun with its exact URL. Build permissions are checked when loading activity.
+3. Choose **Save permanently** to save immediately, or **Generate terminal command** to copy an equivalent command into Terminal on the same Mac. Keep the server running. The generated command uses the full launcher path and a one-time code. It contains no provider token. Keep it private. The code expires five minutes after verification and stops working after use, cancellation or a server restart.
+4. Choose **Add another connection** whenever you want. If Bitbucket is already saved, fill out only GitHub. Only checked repositories receive new credentials. Repeating the same selection updates those credentials without duplicating repositories. Existing tasks and other connections stay in place. Manage hidden repositories and the 100 active tracking slots under **Repositories**.
+
+Both choices use the local macOS login Keychain. After a laptop restart, start Branchview again in the same mode with the same macOS user and workspace. Saved connections reload automatically. There is no automatic login launch. Expired or revoked tokens need replacing. Rerun the wizard to replace a token, including the email for a Bitbucket API token. Use **Connections → provider → Use a read-only token → Disconnect** to remove a saved connection. Without an available Keychain, use the session-only provider form.
+
+### Where to create tokens
+
+Open **How do I get a token?** under the corresponding token field in the setup wizard. Each link opens a new tab. Keep the wizard open.
+
+**GitHub**
+
+1. [Create a fine-grained personal access token](https://github.com/settings/personal-access-tokens/new?name=Branchview&contents=read&pull_requests=read&actions=read). You can also go to GitHub **Settings → Developer settings → Personal access tokens → Fine-grained tokens**.
+2. Set an expiration, choose the **Resource owner**, then choose **Only select repositories** and select the repositories you need.
+3. Check that **Contents**, **Pull requests** and **Actions** have read-only access. Choose **Generate token** and paste it into **Personal access token** in Branchview. Your organization may require [approval](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens).
+
+**Bitbucket Cloud**
+
+1. Open [Atlassian API tokens](https://id.atlassian.com/manage-profile/security/api-tokens) and choose **Create API token with scopes**.
+2. Name it Branchview, set an expiry date and choose **Bitbucket**. Select the [read scopes](https://support.atlassian.com/bitbucket-cloud/docs/api-token-permissions/) `read:repository:bitbucket`, `read:pullrequest:bitbucket` and `read:pipeline:bitbucket`.
+3. Review and choose **Create token**. [Atlassian shows the token only once](https://support.atlassian.com/bitbucket-cloud/docs/create-an-api-token/). Enter your Atlassian account email and paste the token into **API or access token** in the wizard.
+
+### Run from Terminal on a Mac
+
+From a source checkout with Python 3.10 or newer, use the background launcher for everyday use without file watching.
+
+```sh
+./branchview setup
 ```
 
 **Already cloned?** Keep your existing folder. If it contains the launcher, run `./branchview` there. Otherwise follow [Updating Branchview](#updating-branchview). If an older copy is running in the Dock, quit it first.
 
-The command opens [My work](http://127.0.0.1:8765/). Close Terminal whenever you like. macOS supervises the server for this login session and relaunches it if it exits unexpectedly. It stops at logout or restart. There is no login item. **After a restart**, run this from any folder if you used the location above.
+The setup command opens the [wizard](http://127.0.0.1:8765/#setup). Close Terminal whenever you like. macOS supervises the server for this login session and relaunches it if it exits unexpectedly. It stops at logout or restart. There is no login item. **After a restart**, run this from the same source folder.
 
 ```sh
-~/branchview/branchview
+./branchview
 ```
 
 | From the project folder | What it does |
 | --- | --- |
 | `./branchview` | Start if needed and open the dashboard |
+| `./branchview setup` | Open the setup wizard again |
 | `./branchview start` | Start without opening a browser |
 | `./branchview status` | Check whether the server is running |
 | `./branchview restart` | Restart the background job |
@@ -49,19 +85,18 @@ Paste this into **Claude Code** or **OpenAI Codex** with local Terminal access o
 
 ```text
 Set up Branchview on this Mac and start it for the current login session.
-Use https://github.com/akhirai560/branchview.git at tag v0.5.5-macos.1.
+Use the existing local source checkout containing dev.py and setup_wizard.py.
 Check Git and Python 3.10+ first. Follow this Mac’s IT policies. If a
 required tool is missing, tell me what I need. Do not use sudo, disable
 macOS protections, create a login item or change my shell profile.
 
-Reuse my existing checkout if it has the launcher. Otherwise clone the
-tag into ~/branchview or a new unused folder. Preserve local edits,
+Preserve local edits,
 existing data and settings. Check port 8765 before starting. If an older
 app or another service owns it, explain what to close and leave it alone.
 
-From the checkout run ./branchview, then ./branchview status. Verify that
+From the checkout run ./branchview setup, then ./branchview status. Verify that
 http://127.0.0.1:8765/ serves Branchview and open the dashboard if needed.
-Show me Connections and let me complete OAuth or enter a read-only token
+Show me the Setup wizard and let me enter a read-only token
 myself. Never request or read a token, consumer secret or sign-in code,
 put it in a command or file, or inspect my Keychain. Do not enable AI,
 phone access or other optional integrations.
@@ -85,7 +120,7 @@ Branchview saves OAuth credentials in the local login Keychain on macOS and uses
 
 #### Use a read-only token
 
-Expand **Use a read-only token** and enter the URL and token for the intended repository.
+For an Atlassian API token with email, use the [setup wizard](#setup-wizard). For a GitHub personal access token or Bitbucket repository or workspace access token, expand **Use a read-only token** and enter the URL and token.
 
 | Choose | URL to paste | Read permissions |
 | --- | --- | --- |
@@ -94,28 +129,53 @@ Expand **Use a read-only token** and enter the URL and token for the intended re
 
 Paste the token in the masked field, leave **Remember connection** checked and click **Connect and refresh**. Bitbucket workspace URLs import up to 25 recent repositories. For public repositories without a token, use **Add repositories**.
 
-On macOS, the app and Python server can save connections in your local login Keychain. No Apple Account is required. Use the same Mac user and workspace after restart. You may need to approve Keychain access after switching builds or Python versions. Choose **Change token** if access expires, or **Disconnect** to forget a credential. If Keychain is unavailable, session-only tokens expire from memory when the server exits. Keep tokens out of chat, terminal commands and repository files.
+On macOS, the Python server can save connections in your local login Keychain. No Apple Account is required. Use the same Mac user and workspace after restart. You may need to approve Keychain access after switching builds or Python versions. Choose **Change token** if access expires, or **Disconnect** to forget a credential. If Keychain is unavailable, session-only tokens expire from memory when the server exits. Keep tokens out of chat, terminal commands and repository files.
 
 ### Other ways to run
 
-- **Apple silicon Mac** — [Download the macOS preview](https://github.com/akhirai560/branchview/releases/tag/v0.5.5-macos.1) for macOS 13 or later. Drag Branchview into Applications. Python is included. Launch from the Dock or run `/Applications/Branchview.app/Contents/Resources/branchview` in Terminal. The preview is ad hoc signed and unnotarized, so macOS may block it. [Build instructions](macos/README.md).
 - **Foreground or other platforms** — From the extracted source folder run `python3 branchview.py` (Windows users can use `py branchview.py`). Keep Terminal open and press Ctrl+C to stop. Add `--no-browser` to skip opening a tab.
 - **Demo** — Open `dist/index.html` in a browser to explore fictional activity. The demo uses separate browser storage and makes no provider requests.
+
+## My work
+
+1. Click **Add a card** in any list. Set a title such as **Mobile release**.
+2. Name a checklist **QA** and paste one point per line. Add another checklist for **Launch**. Select **Save card** to save all points, including text still in the item boxes.
+3. Tick items on the board. Each checklist has its own progress bar. **Hide done** keeps unfinished points visible. Finishing a checklist leaves the card in its current list.
+4. Click an item to edit it in place. Use **Add item** or the × next to an item to add or remove steps. Choose P1 through P5 on a card and turn on **Auto-sort by priority** to put P1 first in each list.
+5. Use **Lists** to add, reorder or rename custom columns. Drag cards into position or change the list in the card editor. Open a card to duplicate or archive it. **Archive → Restore** brings it back.
+
+Card data is saved in the workspace. Empty lists and list order are browser preferences included in the browser export. The four standard lists remain available. Custom lists count as in progress for standup summaries.
 
 ## A first morning with Branchview
 
 1. **Choose your repos.** [Connect a provider](#connect-github-or-bitbucket) or add public repository URLs under **Connections → Add repositories**.
-2. **Cut down the noise.** Watch the UI repo you maintain, pick Brief only for the API team and hide experimental repos. Watch and Brief share 25 tracking slots. [Import a larger inventory](docs/guide.md#keep-500-repositories-manageable) without cloning the code.
-3. **Refresh when ready.** Manual is the default. Choose 10, 30 or 60 minutes for scheduled updates while your tab is visible. Open **Team pulse** to see features, contributors and failed builds.
-4. **Plan your day.** Find assigned reviews under **Reviews → For me**. Add a PR to **My work**, set a due date and move it between To do, In progress, Needs me and Done. Choose **Add subcard** to break a task into smaller cards, or paste one title per line under **Add subcards** in the editor. Draft a standup update from the board.
+2. **Cut down the noise.** Watch the UI repo you maintain, pick Brief only for the API team and hide experimental repos. Watch and Brief share 100 tracking slots. [Import a larger inventory](docs/guide.md#keep-500-repositories-manageable) without cloning the code.
+3. **Refresh when ready.** Opening My work only loads local data. Team pulse and Reviews load PRs on first use. Regular and scheduled refreshes are PR-only. Choose **Full refresh** in the top bar, **Refresh settings** or **Builds** for a single update that also loads commits, pushes and builds. Pick Today, Yesterday, Yesterday 6 PM to now or Last 7 days in your device’s time zone. Manual is the default. Choose 10, 30 or 60 minutes for scheduled updates while your tab is visible. Open **Team pulse** to see features, contributors and failed builds.
+4. **Plan your day.** Find assigned reviews under **Reviews → For me**. Add a PR to **My work**, set a due date and move it between To do, In progress, On hold and Done. Use checklists to break a task into steps. Draft a standup update from the board.
 
-[Claude Code and Codex](docs/guide.md#optional-claude-code-and-codex-sessions) can add session status to cards without reading transcripts. The [reading list](docs/guide.md#a-daily-routine) keeps articles and HackerTube links nearby. [Phone access](docs/guide.md#optional-phone-access) is optional and requires trusted Wi-Fi, TLS and a one-time pairing code.
+The [reading list](docs/guide.md#a-daily-routine) keeps articles and HackerTube links nearby. On Mac, open **Connections → Phone access** for [one-time iPhone setup](docs/guide.md#mac-and-iphone). Choose **Start phone access**, scan the QR code on trusted Wi-Fi and enter the code displayed on your Mac.
+
+## Briefings and standups
+
+On the host computer, choose **Team pulse → Generate briefing** for the past 24 hours or **Work map → Smart map** for the selected dates and filters. Briefings default to **Local draft**, which groups activity in your browser. Selecting ChatGPT or a configured API for either feature sends up to 100 eligible events to that provider when you generate. Personal AI briefings may also include recently completed card titles. Smart map suggests feature names and possible dependencies. Choose **Original names** to undo the display change.
+
+Daily briefing and standup default to **My activity**. Each remembers its last scope in this browser. Select **Choose my names** to include additional contributor names. **Team activity** covers tracked repositories. **Custom** filters by people and repositories. Both exclude personal cards.
+
+Under **My work → Standup → Generate with AI**, **Generate standup** always uses your own activity and cards. **Generate team standup** uses team activity. Select **Custom** to show **Generate custom standup**. **Schedule standup** lets you select days, host time and a provider. Scheduling starts off. The latest scheduled draft is available in the same panel for editing and copying.
+
+Each local workspace has one schedule. The host service must run, even if the browser is closed. A missed run catches up later on the same selected day. Saving a schedule captures the selected scope, repositories and filters. Save again to change them. My activity also includes up to 60 active or recently completed cards plus three next tasks. Existing board-only schedules keep their behavior until saved again. AI schedules send minimized titles, statuses and priorities to the selected provider. Local schedules run without a model. The latest scheduled draft and settings are stored in the private workspace in `standups.json`. Nothing is posted to teammates.
 
 ## How grouping works
 
 Branchview first looks for configured feature keywords and issue keys in PR titles and branch names. You can also group PRs by hand. For example, `CHAT-184` can connect a chat widget in the frontend with its streaming endpoint in another repo.
 
-For an AI-assisted brief, use an approved chat through copy and paste, or start the guided API setup from the project directory.
+Open **Ask AI → Continue with ChatGPT** on the computer running Branchview. Approve plan usage in your browser. Type a question or choose **Cards** or **PRs** to insert titles for review. The draft and up to five recent exchanges go to the selected model when you press **Send**. Chat history stays in that tab until you reload or start a new chat.
+
+To group PRs, open **Search → AI brief → Select PRs**, review your selection, choose **Preview with ChatGPT** and inspect the data before sending. Branchview uses the first model listed for your connection and never switches to a paid API automatically. Check **Manage usage** for availability. **Sign out** removes local tokens and attempts to revoke the connection. No coding CLI is involved.
+
+For a source installation, install the optional sign-in dependencies with `python3 -m pip install -r requirements-chatgpt.txt` in the environment running Branchview. On macOS, credentials stay in the login Keychain. On other POSIX systems the server uses an owner-only file in the private data directory. Keep that directory private and outside version control.
+
+For Claude, use **Copy for Claude** and paste the draft in Claude, or configure an Anthropic API account for direct chat. For a separate API, start the guided setup from the project directory.
 
 ```sh
 python3 branchview.py --connect-ai
@@ -127,10 +187,10 @@ AI is optional. See [repository permissions, data sharing and request limits](do
 
 ## Updating Branchview
 
-Version **0.5.5** stores your board and repository settings in `~/.branchview` by default. If you use `BV_HOME`, keep the same absolute path. Browser preferences, avatars and saved groups have a separate export.
+Version **0.5.6** stores your board and repository settings in `~/.branchview` by default. If you use `BV_HOME`, keep the same absolute path. Browser preferences, avatars and saved groups have a separate export.
 
 1. Save pending edits. In **Connections → Updates and backups**, create a workspace ZIP and download the browser backup on each device. Keep these unencrypted files private.
-2. Stop the background job with `./branchview stop`, quit the Dock app or press Ctrl+C in a foreground Terminal. Check `git status` before updating. Preserve any edits. For the pinned preview, run `git fetch --tags` then `git switch --detach v0.5.5-macos.1` in a clean checkout, substituting a newer release tag when available. For a checkout tracking main, use `git pull --ff-only` instead. For a ZIP, extract separately. Then check the workspace.
+2. Stop the background job with `./branchview stop`, quit the Dock app or press Ctrl+C in a foreground Terminal. Check `git status` before updating. Preserve any edits. For a checkout tracking main, use `git pull --ff-only` instead. For a ZIP, extract separately. Then check the workspace.
 
    ```sh
    python3 branchview.py --doctor
@@ -151,6 +211,23 @@ node --test test_client.cjs test_portability.cjs
 
 Node.js runs the client tests. OpenSSL enables the TLS fixtures. The tests use temporary files and local servers without provider accounts.
 
+## Editing the interface
+
+Branchview ships the compiled dashboard. Running it requires no Node installation or CDN. To change its styles, use Node 24 and npm from the repository root.
+
+```sh
+cd ui
+npm ci
+npm run build
+```
+
+For live styling changes, run `npm run watch` in `ui` alongside the development server. Edit `ui/src` and include the rebuilt `dist/style.css` with your changes.
+
+The dashboard uses Tailwind CSS v4 and [shadcn Sera preset b3cVu5qfKS](https://ui.shadcn.com/create?preset=b3cVu5qfKS). During the build, `recipes.tsx` renders shadcn components and applies their Tailwind classes to Branchview’s native controls. The board, activity map and responsive layout have custom CSS. The browser runs the existing JavaScript without React.
+
 ## License
+
+The UI includes [shadcn](dist/shadcn-license.txt) and [Geist](dist/Geist-license.txt).
+
 
 Branchview code is available under the [MIT License](LICENSE). Interface icons use [Lucide](dist/Lucide-license.txt). Inter is bundled under the [SIL Open Font License](dist/Inter-license.txt). GitHub and Bitbucket names and marks belong to their respective owners. No affiliation is implied.

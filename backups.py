@@ -10,10 +10,15 @@ from urllib.parse import unquote
 import zipfile
 import zlib
 
-from session_hook import SIGNAL, STATES, TOOLS
 from workspace import REPO, validate_cards
 
 
+# Retain validation for files in older workspace archives.
+TOOLS={'codex','claude'}
+UUID=r'[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}'
+SIGNAL=re.compile(rf'(claude|codex)-({UUID})\.json')
+STATES={'UserPromptSubmit':'Running','PermissionRequest':'Needs approval','PostToolUse':'Running',
+        'Stop':'Turn finished','StopFailure':'Turn failed','Interrupt':'Interrupted','SessionEnd':'Ended'}
 VERSION=1
 MANIFEST='manifest.json'
 FILES=('board.json','config.json','inventory.json','local-repos.json')
@@ -78,7 +83,7 @@ def _config(cfg,inventory,local):
         names.setdefault(name.lower(),name)
     default=[] if cfg.get('import_inventory') else repos[:3]
     tracked=set(_repo_list(cfg.get('watch',[])))|set(_repo_list(cfg.get('brief',default)))
-    _require(len(tracked)<=25 and tracked<=set(names.values()),'Check watch and brief in config.json against the catalog and the 25-repository limit.')
+    _require(len(tracked)<=100 and tracked<=set(names.values()),'Check watch and brief in config.json against the catalog and the 100-repository limit.')
     _repo_list(cfg.get('ai_repositories',[]))
     orgs=cfg.get('github_orgs',[])
     _require(isinstance(orgs,list) and all(isinstance(s,str) and re.fullmatch('[a-zA-Z0-9-]+',s) for s in orgs))

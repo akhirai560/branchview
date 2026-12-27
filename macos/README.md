@@ -10,6 +10,7 @@ With uv installed, run these commands from the repository root.
 ```sh
 uv venv --python 3.12 .venv
 source .venv/bin/activate
+uv pip install -r requirements-chatgpt.txt
 uv pip install pyinstaller==6.22.3 pyinstaller-hooks-contrib==2026.11
 bash macos/build.sh
 ```

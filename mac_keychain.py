@@ -11,7 +11,7 @@ class KeychainError(Exception):
 
 class Keychain:
     def __init__(self, home, provider='bitbucket'):
-        if provider not in ('bitbucket', 'github', 'oauth-gh', 'oauth-bb'):
+        if provider not in ('bitbucket', 'github', 'oauth-gh', 'oauth-bb', 'chatgpt'):
             raise ValueError('Unknown Keychain service')
         self.service = ('com.akhirai560.branchview.' + provider).encode()
         self.account = hashlib.sha256(str(Path(home).resolve()).encode()).hexdigest().encode()

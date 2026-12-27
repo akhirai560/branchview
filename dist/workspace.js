@@ -17,10 +17,10 @@ function hostChanged(){
 }
 let details={},canAdd=false,coverage={},catalogRevision='',forcePRs=false
 let loadedSelection='',repoQuery='',featureLimit=8,briefLimit=5,delayed=null,lastDiff=null
-const selectionStamp=()=>JSON.stringify([catalogRevision,prOnly,scopes.map(s=>tracking(s)?1:s)])
+const selectionStamp=()=>JSON.stringify([catalogRevision,dateWindow(),scopes.map(s=>tracking(s)?1:s)])
 const providerIds=src=>repos.map(([,provider],i)=>provider===src&&tracking(scopes[i])?i:-1).filter(i=>i>=0)
 const isStale=()=>live&&last&&loadedSelection!==selectionStamp()
-const setupIcons={updates:'download',gh:'gh',bb:'bb',ai:'sparkle',sessions:'terminal',phone:'laptop'}
+const setupIcons={updates:'download',gh:'gh',bb:'bb',ai:'sparkle',phone:'laptop'}
 function applyCatalog(meta){
  if(hostId&&hostId!==meta.host){hostChanged();throw new Error('412')}
  hostId=meta.host
@@ -55,9 +55,9 @@ function connectionLabel(src){
 function connectionRow(src,title,description,status,kind='idle'){
  return action('setup:'+src,'<span class="badgeicon">'+ic(setupIcons[src],23)+'</span><span class="connectcopy"><b>'+esc(title)+'</b><small>'+esc(description)+'</small></span><span class="connectionstate '+kind+'">'+esc(status)+'</span>','connectionrow')
 }
-function usage(){
+function usage(only=live){
  const gh=providerIds('gh').length,bb=providerIds('bb').length
- return gh*(prOnly?1:4)+bb*(prOnly?1:3)
+ return gh*(only?1:4)+bb*(only?1:3)
 }
 function connections(){
  const repoRows=['gh','bb'].map(src=>{
@@ -67,22 +67,20 @@ function connections(){
   const description=[label(scope,'tracked repo'),auth,stats&&!isStale()&&!refreshFailed&&!staleHost?stats.succeeded+' of '+stats.attempted+' feeds loaded':''].filter(Boolean).join(' · ')
   return connectionRow(src,live&&canAdd&&!details[src]?'Connect '+sources[src]:sources[src],description,...connectionLabel(src))
  }).join('')
- const sessionOn=details.files||details.signals
- const services=connectionRow('sessions','Claude Code & Codex',live?(sessionOn?[details.signals?'Hook events':'',details.files?'File metadata':''].filter(Boolean).join(' · '):'Session discovery is off'):'Example sessions',live?(sessionOn?label(sessions.length,'session'):'Off'):'Sample data',sessionOn?'good':'idle')+
- connectionRow('ai','Company AI',live?[aiEnabled?(aiSettingsState.auto?'Automatic grouping':'On-demand analysis'):'Local rules',avatarAI?'Avatar API':'Local avatars'].join(' · '):'Local grouping and illustrations',staleHost?'Restarted':details.models?'Check setup':testResult?.ok?'Verified':testResult?'Test failed':aiEnabled||avatarAI?'Configured':'Off',staleHost||details.models?'caution':testResult?.ok?'good':testResult?'bad':'idle')+
+ const services=connectionRow('ai','Company AI',live?[aiEnabled?(aiSettingsState.auto?'Automatic grouping':'On-demand analysis'):'Local rules',avatarAI?'Avatar API':'Local avatars'].join(' · '):'Local grouping and illustrations',staleHost?'Restarted':details.models?'Check setup':testResult?.ok?'Verified':testResult?'Test failed':aiEnabled||avatarAI?'Configured':'Off',staleHost||details.models?'caution':testResult?.ok?'good':testResult?'bad':'idle')+
  connectionRow('phone','Phone access',live&&!canAdd?'Paired over HTTPS':'Optional pairing on trusted Wi-Fi',live&&!canAdd?'Paired':'Setup',live&&!canAdd?'good':'idle')
  const upgradesRow=connectionRow('updates','Updates and backups',live?'Keep local data between versions':'Keep your board and preferences','v'+release,'idle')
  const time=last?last.toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'}):'No refresh yet'
  return `<div class="connectgrid"><div class="connmain">
- <section class="card"><div class="cardtop"><h2>Code providers</h2>${action('repos',ic('sliders',16)+'Repositories','outline compact')}</div>
+ <section class="card"><div class="cardtop"><h2>Code providers</h2>${live&&canAdd?action('wizard','Setup wizard','primary compact'):''}${action('repos',ic('sliders',16)+'Repositories','outline compact')}</div>
  ${repoRows}
  <div class="connnote">${ic('lock',16)}<span>${live?'Read-only requests. Keep credentials on the host.':'Demo data only. Run locally to connect your own repositories.'}</span></div></section>
  <section class="card"><div class="cardtop"><h2>Tools & devices</h2></div>${services}${upgradesRow}</section>
  </div><aside class="card connside"><div class="cardtop"><h2>Refresh budget</h2>${action('demo',ic('sliders',17),'iconbtn','Edit refresh settings')}</div>
- <div class="usage"><div class="quota"><b>${tracked()}</b><span>of 25 repos tracked</span></div>
- <div class="segments" role="img" aria-label="${tracked()} of 25 tracking slots used">${Array.from({length:25},(_,i)=>'<i class="'+(i<tracked()?'used':'')+'"></i>').join('')}</div>
- <dl><dt>Schedule</dt><dd>${cadence?'Every '+cadence+' min':'Manual'}</dd><dt>Scope</dt><dd>${prOnly?'PRs only':'Full activity'}</dd>
- <dt>First-page requests</dt><dd>${usage()}</dd><dt>Last snapshot</dt><dd>${esc(time)}</dd></dl>
+ <div class="usage"><div class="quota"><b>${tracked()}</b><span>of 100 repos tracked</span></div>
+ <div class="segments" role="img" aria-label="${tracked()} of 100 tracking slots used">${Array.from({length:100},(_,i)=>'<i class="'+(i<tracked()?'used':'')+'"></i>').join('')}</div>
+ <dl><dt>Schedule</dt><dd>${cadence?'Every '+cadence+' min':'Manual'}</dd><dt>Default</dt><dd>${live?'PRs only':'Sample activity'}</dd>
+ <dt>First-page requests</dt><dd>${usage()}</dd>${live&&!forcePRs?'<dt>Full refresh</dt><dd>'+usage(false)+'</dd>':''}<dt>Last snapshot</dt><dd>${esc(time)}</dd></dl>
  <p>${live?'Estimate for tracked repositories. Personal searches and extra pages may add requests.':'Example estimate for this selection. The demo makes no provider requests.'}</p>
  ${action('demo',ic('clock',16)+'Refresh settings','outline wide')}
  </div></aside></div>`
@@ -98,12 +96,12 @@ function oauthPanel(src){
  <h3>${ic(src,22)}${info.login?'Signed in as '+esc(info.login):'Sign in with '+name}</h3>
  <p>${info.stored?'Branchview saves sign-in credentials in macOS Keychain.':'Sign-in lasts until Branchview quits.'}</p>
  ${info.login?`<p>${info.selected.length} repositories connected</p>
- ${action('oauth:discover','Choose repositories','primary')} ${action('oauth:disconnect','Disconnect','outline')}`:
+ <div class="actionGroup">${action('oauth:discover','Choose repositories','primary')}${action('oauth:disconnect','Disconnect','outline')}</div>`:
  `<form id="oauthForm" autocomplete="off">
  ${gh?`<label class="providerRemember"><input type="checkbox" id="privateRepos"> Include private repositories</label>
  <p>Private access requests GitHub’s repo scope, including write access. For narrower access, use a read-only token below.</p>`:
  `<p>Create a Bitbucket Cloud OAuth consumer in workspace settings with read access to Account, Repositories, Pull requests and Pipelines. Set its callback to</p>
- <code>http://127.0.0.1:8765/oauth/bitbucket/callback</code>
+ <code>${window.devStamp?'http://127.0.0.1:18765':'http://127.0.0.1:8765'}/oauth/bitbucket/callback</code>
  <label>Consumer key<input id="consumerKey" required maxlength="200" spellcheck="false"></label>
  <label>Consumer secret<input type="password" id="oauthSecret" required maxlength="512" autocomplete="off"></label>`}
  <button class="primary" type="submit">Continue with ${name}</button></form>`}
@@ -144,7 +142,7 @@ async function oauthAction(op,btn){
    let skipped=0
    repos.forEach((_,i)=>{
     if(!added.has(repoKey(i).toLowerCase())||tracking(scopes[i]))return
-    if(scopes[i]!=='hidden'&&tracked()<25)scopes[i]='brief'
+    if(scopes[i]!=='hidden'&&tracked()<100)scopes[i]='brief'
     else skipped++
    })
    const saved=saveScopes()
@@ -169,9 +167,9 @@ async function oauthAction(op,btn){
    const rows=data.workspaces?data.workspaces.map(w=>browse(w,w,1)):data.names.map(n=>
     `<label class="providerRemember"><input type="checkbox" value="${esc(n)}">${esc(n)}${details.oauth[src].selected.includes(n)?' · connected':''}</label>`)
    step.innerHTML=`<p>${data.workspaces?'Choose a workspace':'Select up to 25 repositories on this page'}</p>
-   <div class="oauthRows">${rows.join('')||'No results on this page.'}</div>
-   ${data.names?.length?action('oauth:select','Connect and refresh','primary'):''}
-   ${workspace?browse('Workspaces','',1):''} ${page>1?browse('Previous',workspace,page-1):''} ${data.more?browse('Next',workspace,page+1):''}`
+   <div class="oauthRows${data.workspaces?' actionGroup':''}">${rows.join('')||'No results on this page.'}</div>
+   <div class="actionGroup">${data.names?.length?action('oauth:select','Connect and refresh','primary'):''}
+   ${workspace?browse('Workspaces','',1):''} ${page>1?browse('Previous',workspace,page-1):''} ${data.more?browse('Next',workspace,page+1):''}</div>`
    return
   }
   if(op==='begin'){
@@ -201,6 +199,7 @@ function providerPanel(src){
  <label>${gh?'Repository URL':'Repository or workspace URL'}<input id="providerUrl" type="url" required maxlength="280" spellcheck="false" placeholder="https://${site}/team/repo"></label>
  ${gh?'':'<p>A workspace URL adds up to 25 recently updated repositories.</p>'}
  <label>${gh?'Personal access token':'Access token'}<input id="providerToken" type="password" required maxlength="4096" autocomplete="off" spellcheck="false" placeholder="Paste a read-only token"></label>
+ ${tokenGuide(src)}
  <p>${gh?'Allow read access to pull requests, contents and Actions for this repository.':'Allow read access to repositories and pull requests, plus pipelines for builds.'}</p>
  ${state.locked?'<p role="alert">Keychain is locked. Unlock it and restart Branchview to restore saved connections, or connect for this session only.</p>':state.keychain?`<label class="providerRemember"><input id="providerRemember" type="checkbox" checked> Remember connection</label>
  <p>Save in macOS Keychain and refresh tracked activity on launch. Uncheck to keep this token only until you quit.</p>`:'<p>Your token stays in memory until you quit Branchview.</p>'}
@@ -218,6 +217,13 @@ async function manageProvider(op,index,btn){
  const form=$('#providerForm'),msg=$('#providerResult')
  if(!row||!form)return
  if(op==='providerChange'){
+  if(row.apiToken){
+   show('wizard')
+   $('#bbUrl').closest('details').open=true
+   $('#bbUrl').value=row.url
+   $('#bbEmail').focus()
+   return
+  }
   form.querySelector('h3').textContent='Change token'
   $('#providerUrl').value=row.url
   if($('#providerRemember'))$('#providerRemember').checked=row.remembered
@@ -258,7 +264,7 @@ async function connectProvider(form){
   let quiet=0
   repos.forEach((_,i)=>{
    if(!selected.has(repoKey(i).toLowerCase())||tracking(scopes[i]))return
-   if(scopes[i]!=='hidden'&&tracked()<25)scopes[i]='brief'
+   if(scopes[i]!=='hidden'&&tracked()<100)scopes[i]='brief'
    else quiet++
   })
   const saved=saveScopes()
@@ -292,8 +298,7 @@ function instructions(src){
   ${action('addRepos',ic('plus',16)+(live?'Add repositories':'Try the setup form'),'outline compact')}
   <h4>3. Check your review queue</h4><p>Set <code>${login}</code> for direct requests. ${gh?'Optional github_orgs in config.json enables personal search across catalogued repos, including quiet ones.':'Track individual Bitbucket repos to see assignments.'} Refresh to verify the feeds.</p>${generic}</div>`
  }
- if(src==='sessions')return '<div class="pad connecthelp"><h3>Local coding sessions</h3><p>Turn on sessions.discover_files in config.json to list recent sessions from file metadata. Session transcripts stay unread.</p><p>For turn status, enable sessions.signals. Run <code>python3 hook_config.py claude</code> or <code>python3 hook_config.py codex</code> and review the generated hooks before adding them to your settings.</p>'+generic+action('go:sessions','View sessions','primary')+'</div>'
- if(src==='phone')return '<div class="pad connecthelp"><h3>Pair a trusted device</h3><p>Use the same trusted Wi-Fi as your computer. The host requires an approved TLS certificate for its private IP address and its matching key.</p><p>Follow the certificate steps in README.md. Start the app with <code>python3 branchview.py --lan PRIVATE_IP --cert CERT_FILE --key KEY_FILE</code>.</p><p>Open the HTTPS address shown by your terminal on the phone. Enter the one-use code within five minutes. Paired devices can view the workspace and edit your board while the host is running. Stop the server to end access.</p></div>'
+ if(src==='phone')return '<div class="pad connecthelp" id="phonePanel">'+(!live?'Open Branchview on your Mac to pair a phone.':!canAdd?'This browser is paired. Manage phone access on your Mac.':'Checking phone access…')+'</div>'
  return aiSettings()
 }
 function parseRepos(text){
@@ -334,7 +339,7 @@ async function addRepositories(form){
   const existing=new Set(repos.map((_,i)=>repoKey(i).toLowerCase()))
   const additions=names.filter(n=>!existing.has(n.toLowerCase()))
   if(!additions.length){msg.textContent='These repositories are already in your workspace.';return}
-  if(tracking(scope)&&tracked()+additions.length>25){msg.textContent='Too many tracked repositories. Choose Quiet or free some slots.';return}
+  if(tracking(scope)&&tracked()+additions.length>100){msg.textContent='Too many tracked repositories. Choose Quiet or free some slots.';return}
   button.disabled=true
   const meta=await api('repositories',{revision:catalogRevision,repositories:additions})
   applyCatalog(meta)
@@ -366,28 +371,35 @@ function topicName(i){
 }
 function prepareFeatures(a){
  masked=new Set()
- byTopic=new Map()
  for(const e of events){
   if(!visible(e)||!tracking(scopes[e.r]))masked.add(e.t)
  }
- for(const e of a){
-  if(!byTopic.has(e.t))byTopic.set(e.t,[])
-  byTopic.get(e.t).push(e)
+ byTopic=groupByTopic(a)
+ grouped=featureGroups(byTopic)
+}
+function groupByTopic(rows){
+ const groups=new Map()
+ for(const e of rows){
+  if(!groups.has(e.t))groups.set(e.t,[])
+  groups.get(e.t).push(e)
  }
- grouped=[...byTopic.entries()].map(([id,matches])=>{
+ return groups
+}
+function featureGroups(groups){
+ return [...groups.entries()].map(([id,matches])=>{
   const prs=matches.filter(e=>e.kind==='pr')
   return {id,matches,prs,merged:prs.filter(e=>e.status==='Merged').length,
    pinned:matches.some(e=>starred(e.r)),who:unique(matches,'p'),where:unique(matches,'r')}
  }).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.prs.length-a.prs.length||b.matches[0].time-a.matches[0].time)
 }
-function compactList(){
- return grouped.slice(0,featureLimit).map(({id,matches,prs,merged,who,where})=>{
-  const repoNames=where.slice(0,2).map(i=>repos[i][0]).join(' · ')+(where.length>2?' +'+(where.length-2):'')
+function compactList(groups=grouped){
+ return groups.slice(0,featureLimit).map(({id,matches,prs,merged,who,where})=>{
+  const repoNames=where.slice(0,2).map(repoLeaf).join(' · ')+(where.length>2?' +'+(where.length-2):'')
   return action('node:t:'+id,`<span class="symbol" style="--c:${tint(id)}">${ic(symbols[id%4],18)}</span>
-   <span class="compactbody"><b>${esc(topicName(id))}</b><small>${esc(repoNames)}</small></span>
+   <span class="compactbody"><b>${esc(mapTopic(id))}</b><small title="${esc(where.map(i=>repos[i][0]).join(' · '))}">${esc(repoNames)}</small></span>
    <span class="facepile" aria-label="${esc(who.slice(0,4).map(i=>people[i]).join(', '))}">${who.slice(0,4).map(avatar).join('')}${who.length>4?'<small>+'+(who.length-4)+'</small>':''}</span>
    <span class="compactstats"><b>${prs.length?label(prs.length,'PR'):label(matches.length,'update')}</b><small>${prs.length?merged+' merged':timeText(matches[0])}</small></span>`,'compactrow')
- }).join('')+(grouped.length>featureLimit?action('extraFeatures','Show more · '+featureLimit+' of '+grouped.length,'more'):'')
+ }).join('')+(groups.length>featureLimit?action('extraFeatures','Show more · '+featureLimit+' of '+groups.length,'more'):'')
 }
 function lastFailures(a){
  const latest=new Map()
@@ -432,9 +444,10 @@ function syncReport(){
  if(warnings.length){
   html='<div class="warning" role="status">'+esc(warnings[0])+(warnings.length>1?' '+action('report','View all '+warnings.length+' notices','textlink'):'')+'</div>'
  }
+ if(cachedActivity&&!busy&&!queuedStatus&&!isStale()&&canAdd&&repos.length)html+='<div class="changesline" role="status"><span>Showing cached repository activity · Reused for up to 60 seconds</span>'+action('refresh:fresh','Fetch latest PRs','textlink','Fetch latest PRs using provider API calls')+'</div>'
  if(queuedStatus)html+='<div class="warning">'+esc(queuedStatus)+'</div>'
  if(isStale()&&!busy)html+='<div class="firstcard">Your tracking settings changed. '+action('refresh','Refresh activity','textlink')+'</div>'
- if(live&&!repos.length&&!show&&page!=='build')html+='<div class="firstcard starter"><div><b>Bring in team activity</b><p>Choose GitHub or Bitbucket repositories to see features and review requests.</p></div>'+action('go:connections',ic('plug',17)+'Connections','outline compact')+'</div>'
+ if(live&&!repos.length&&!show&&page!=='build'&&page!=='work')html+='<div class="firstcard starter"><div><b>Bring in team activity</b><p>Choose GitHub or Bitbucket repositories to see features and review requests.</p></div>'+(canAdd?action('wizard','Setup wizard','primary compact'):action('go:connections',ic('plug',17)+'Connections','outline compact'))+'</div>'
  if(page==='pulse'&&previousSnapshot)html+='<div class="changesline"><span>'+esc(analysisVia)+' · Current snapshot</span>'+action('undoAI',ic('rotate',15)+'Undo grouping','textlink')+'</div>'
  if(page==='pulse'&&lastDiff&&lastDiff.length&&!isStale()){
   const changed=lastDiff.filter(e=>byTopic.get(e.t)?.includes(e))
@@ -445,10 +458,9 @@ function syncReport(){
 function syncSelection(){
  return new Map(events.map(e=>[e.ref,JSON.stringify([e.title,e.status,e.reason,e.time])]))
 }
-let queuedStatus=''
+let queuedStatus='',cachedActivity=false,rangePending=false
 function installSnapshot(packet){
  if(staleHost)return
- if(packet.sessions)sessions=packet.sessions
  if(!packet.data)return
  if(packet.stamp!==selectionStamp()){queuedStatus='Tracking changed during refresh. Refresh again to fetch your selection.';return}
  const {data,reads,previous,stamp}=packet
@@ -472,6 +484,9 @@ function installSnapshot(packet){
  briefs=data.briefs
  coverage=data.coverage
  warnings=data.warnings
+ prOnly=packet.only??prOnly
+ if(prOnly&&['build','push'].includes(filter))filter='all'
+ cachedActivity=!!data.cached
  last=new Date(data.asOf)
  const days=d=>Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000
  for(const e of events)e.day=days(last)-days(new Date(e.time))
@@ -502,28 +517,32 @@ function applyDelayed(){
  if(packet)installSnapshot(packet)
  render()
 }
-async function refresh(){
+async function refresh(fresh=false,full=false){
  if(busy||delayed||staleHost)return
+ let boardStatus=''
  busy=true
  queuedStatus=''
  render()
  try{
   if(live){
    const stamp=selectionStamp()
-   const q=new URLSearchParams({catalog:catalogRevision})
-   if(prOnly)q.set('prs','1')
+   const [since,until]=dateWindow()
+   const q=new URLSearchParams({catalog:catalogRevision,since})
+   if(until)q.set('until',until)
+   const only=forcePRs||!full
+   if(only)q.set('prs','1')
+   if(fresh&&canAdd)q.set('fresh','1')
    scopes.forEach((v,i)=>{if(tracking(v))q.append('r',i);else if(v==='hidden')q.append('hide',i)})
    const reads=syncSelection()
-   const result=await Promise.allSettled([api('snapshot?'+q),api('sessions'),loadBoard()])
-   const [feed,tools,cards]=result
+   const cardsReady=loadBoard().then(status=>{
+    boardStatus=status
+    if(status==='updated')render()
+   })
+   const result=await Promise.allSettled([api('snapshot?'+q),cardsReady])
+   const [feed,cards]=result
    if(staleHost)return
-   const freshSessions=tools.status==='fulfilled'?tools.value:null
-   if(freshSessions){
-    if(panel.open)delayed={sessions:freshSessions}
-    else sessions=freshSessions
-   }
-   if(tools.status==='rejected')queuedStatus='Session refresh failed. Earlier session data is still visible.'
    if(cards.status==='rejected')queuedStatus='The board could not be reloaded. Your current cards remain visible.'
+   if(boardStatus==='protected')queuedStatus='Local edits kept. Refresh cards after saving.'
    if(feed.status==='rejected'){
     if(feed.reason.message==='409'){
      if(panel.open||pending.dirty){queuedStatus='The inventory changed. Finish your edits, then refresh.';return}
@@ -535,9 +554,9 @@ async function refresh(){
     throw feed.reason
    }
    const data=feed.value
-   const packet={data,reads,stamp,previous:stamp===loadedSelection}
+   const packet={data,reads,stamp,only,previous:stamp===loadedSelection&&only===prOnly}
    if(panel.open){
-    delayed={...packet,sessions:freshSessions}
+    delayed=packet
     return
    }
    installSnapshot(packet)
@@ -549,9 +568,175 @@ async function refresh(){
    lastDiff=events.filter(e=>e.ref==='pr'+id)
   }
   const n=notices().length
-  toast(warnings.length||queuedStatus?'Refresh needs attention':n?label(n,'unread PR alert'):'Snapshot refreshed')
- }catch{
+  const activity=cachedActivity?'Using cached activity':n?label(n,'unread PR alert'):live&&prOnly?'PRs checked':live?'Full activity checked':'Sample activity refreshed'
+  toast(warnings.length||queuedStatus?'Refresh needs attention':(boardStatus==='updated'?'Cards updated · ':'')+activity)
+ }catch(error){
   refreshFailed=true
-  queuedStatus='Refresh failed. The last snapshot has been kept. Check host access and retry.'
- }finally{busy=false;render();$('.syncgroup .refresh')?.classList.add('refreshed');scheduleNext()}
+  const reason=canAdd?'Repository refresh failed. Previous activity kept. Try again.':
+   error.message==='403'?'Pairing ended. Open Phone access on the Mac and scan a new code.':
+   error.message==='500'?'The Mac could not load repository activity. Retry from the Mac.':
+   'Cannot reach Branchview. Check that the Mac is awake, phone access is on and both devices are on the same Wi-Fi. Then tap Refresh.'
+  queuedStatus=[queuedStatus,boardStatus==='updated'?'Cards updated.':'',reason].filter(Boolean).join(' ')
+ }finally{
+  busy=false
+  if(rangePending&&!staleHost){
+   rangePending=false
+   if(delayed&&delayed.stamp!==selectionStamp())delayed=null
+   if(!delayed&&loadedSelection!==selectionStamp())refresh()
+  }
+  render();$('.syncgroup .refresh')?.classList.add('refreshed');scheduleNext()
+ }
+}
+
+function tokenGuide(src,wizard=false){
+ const gh=src==='gh'
+ const url=gh?'https://github.com/settings/personal-access-tokens/new?name=Branchview&contents=read&pull_requests=read&actions=read':'https://id.atlassian.com/manage-profile/security/api-tokens'
+ const steps=gh?`<li>Choose an expiration and the <b>Resource owner</b> that owns your repositories.</li>
+ <li>Choose <b>Only select repositories</b> and pick the repositories to track.</li>
+ <li>Check that <b>Contents</b>, <b>Pull requests</b> and <b>Actions</b> are read-only. Click <b>Generate token</b>.</li>
+ <li>Paste the token here. Your organization may need to approve access first.</li>`:
+ `<li>Choose <b>Create API token with scopes</b>. Name it Branchview, choose an expiry date and select <b>Bitbucket</b>.</li>
+ <li>Select these read scopes <code>read:repository:bitbucket</code> <code>read:pullrequest:bitbucket</code> <code>read:pipeline:bitbucket</code></li>
+ <li>Review and click <b>Create token</b>. Copy it now. Atlassian shows it only once.</li>
+ <li>${wizard?'Enter your Atlassian email and paste the token here.':'Use the Setup wizard to enter your Atlassian email and API token. The access token field above is for repository or workspace access tokens. '+action('wizard','Open setup wizard','textlink')}</li>`
+ return `<details class="tokenGuide"><summary>How do I get a ${gh?'GitHub':'Bitbucket'} token?</summary>
+ <ol><li><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${gh?'Create a fine-grained GitHub token':'Open Atlassian API tokens'} ↗</a></li>${steps}</ol></details>`
+}
+
+function wizardPanel(){
+ const providers=['gh','bb'].map(src=>{
+  const info=details[providerName(src)]||{}, gh=src==='gh'
+  const saved=(info.urls||[]).filter(r=>r.remembered)
+  const linked=details.oauth?.[src]?.login
+  const status=[saved.length?saved.length+' saved':'',linked?'Signed in':''].filter(Boolean).join(' · ')
+  return `<details class="wizardProvider"><summary>${ic(src,22)}${sources[src]}<small>${status||'Add connection'}</small></summary>
+  ${saved.length?`<p>Saved · ${saved.map(r=>esc(r.url.split('/').slice(3).join('/'))).join(', ')}</p>`:''}
+  ${!info.keychain||info.locked?'<p>Persistent setup needs an unlocked macOS Keychain. Use Connections for session-only access.</p>':`
+  <label>${gh?'GitHub profile, organization or repository URL':'Repository or workspace URL'}<input type="url" id="${src}Url" placeholder="https://${gh?'github.com':'bitbucket.org'}/team/repo" maxlength="280" spellcheck="false"></label>
+  ${gh?'<p>Use https://github.com/username for your own repositories or https://github.com/owner/repo for one repository.</p>':`<label>Atlassian email<input id="bbEmail" type="email" maxlength="254" placeholder="you@company.com"></label><p>Required for API tokens. Leave blank for workspace or repository access tokens.</p>`}
+  <label>${gh?'Personal access token':'API or access token'}<input type="password" autocomplete="new-password" id="${src}Token" maxlength="4096" placeholder="Paste a read-only token"></label>
+  ${tokenGuide(src,true)}
+  <p>Allow read access to ${gh?'pull requests, contents and Actions':'repositories, pull requests and pipelines'}.</p>`}
+  </details>`
+ }).join('')
+ return `<div class="pad connecthelp" id="wizardBox"><div id="wizardStep">
+ ${window.devStamp?'<small class="devNote">Local development · Hot reload on</small>':''}
+ <h3>1 · Connect accounts</h3><p>Add GitHub, Bitbucket or both. Saved connections stay in place unless you select those repositories again.</p>
+ <form id="wizardForm" autocomplete="off">${providers}
+ <button type="submit" class="primary">Test connections and continue</button></form></div>
+ <p role="status" aria-live="polite" id="wizardStatus"></p></div>`
+}
+function wizardSelection(data){
+ return `<h3>2 · Choose repositories</h3>
+ <p>Only checked repositories get the new credentials. Others stay connected. ${data.more?'Showing up to 25 recent repositories per provider. Use an exact URL for others.':''}</p>
+ <div class="oauthRows">${data.names.map(spec=>`<label class="providerRemember"><input type="checkbox" value="${esc(spec)}" ${data.names.length<=2?'checked':''}>${ic(spec.slice(0,2),16)} ${esc(spec.slice(3))}</label>`).join('')}</div>
+ <h3>3 · Save on this Mac</h3><p>Both options store credentials in your login Keychain. Reopen Branchview after restarting your Mac.</p>
+ <div class="wizardActions">${action('wizard:save','Save permanently','primary')}${action('wizard:command','Generate terminal command','outline')}${action('wizard:back','Start over','textlink')}</div>`
+}
+async function wizardAction(op){
+ const box=$('#wizardBox'),step=$('#wizardStep'),msg=$('#wizardStatus')
+ if(!box||box.dataset.busy)return
+ const current=()=>box.isConnected&&panel.open
+ const body={op,key:box.dataset.key,revision:catalogRevision}
+ if(op==='verify'){
+  body.providers={}
+  for(const src of ['gh','bb']){
+   const url=$('#'+src+'Url')?.value?.trim(),token=$('#'+src+'Token')?.value?.trim()
+   const email=src==='bb'?$('#bbEmail')?.value?.trim():''
+   if(!url&&!token&&!email)continue
+   if(!url||!token){msg.textContent='Enter both the URL and token for '+sources[src]+'.';return}
+   body.providers[src]={url,token,email}
+  }
+  if(!Object.keys(body.providers).length){msg.textContent='Open GitHub or Bitbucket and enter a URL and token.';return}
+  for(const src of Object.keys(body.providers))$('#'+src+'Token').value=''
+ }
+ if(op==='back')body.op='cancel'
+ if(op==='save'||op==='command'){
+  body.names=Array.from(step.querySelectorAll('input:checked'),el=>el.value)
+  if(!body.names.length||body.names.length>25){msg.textContent='Choose 1–25 repositories.';return}
+ }
+ box.dataset.busy='1'
+ if(op!=='status')msg.textContent=op==='verify'?'Checking access…':'Working…'
+ try{
+  const res=await fetch('/setup',{method:'POST',cache:'no-store',redirect:'error',headers:hostHeaders(),body:JSON.stringify(body)})
+  if(res.status===412)hostChanged()
+  const data=await res.json()
+  if(!current())return
+  if(!res.ok){msg.textContent=data.error||'Reload and try again.';return}
+  msg.textContent=''
+  if(op==='back'){show('wizard',true);return}
+  if(op==='verify'){
+   box.dataset.key=data.key
+   step.innerHTML=wizardSelection(data)
+   panel.scrollTop=0
+   return
+  }
+  if(data.done){
+   applyCatalog(data)
+   const added=new Set(data.connected)
+   let skipped=0
+   repos.forEach((_,i)=>{
+    if(!added.has(repoKey(i).toLowerCase())||tracking(scopes[i]))return
+    if(scopes[i]!=='hidden'&&tracked()<100)scopes[i]='brief'
+    else skipped++
+   })
+   const saved=saveScopes()
+   delete box.dataset.key
+   step.innerHTML=`<h3>Saved in macOS Keychain</h3><p>${label(added.size,'repository')} connected. ${skipped?'Review tracking in Repositories.':''} ${saved?'':'Browser tracking settings last until reload.'}</p>
+   <div class="wizardActions">${action('close','Done','primary')}${action('wizard:again','Add another connection','outline')}</div>`
+   render()
+   await refresh()
+   return
+  }
+  if(op==='command'){
+   step.innerHTML=`<h3>Run once in Terminal</h3><p>Use this Mac within ${data.seconds} seconds. Keep this code private. It expires five minutes after verification.</p>
+   <textarea id="wizardCommand" rows="5" readonly>${esc(data.command)}</textarea>
+   <div class="wizardActions">${action('copy:wizardCommand','Copy command','primary')}${action('wizard:back','Cancel and start over','outline')}</div>`
+  }
+  msg.textContent='Waiting for Terminal…'
+  setTimeout(()=>{if(current())wizardAction('status')},1800)
+ }catch{msg.textContent='Could not reach Branchview. Reload the dashboard and retry.'}
+ finally{delete box.dataset.busy}
+}
+
+let phonePoll,phoneRequest=0
+function phoneView(state){
+ const button=(op,label,style='primary')=>action('phone:'+op,label,style)
+ const stop=button('stop','Stop phone access','outline')
+ if(state.error)return '<p role="alert">'+esc(state.error)+'</p><div class="actionGroup">'+button('status','Check again')+stop+'</div>'
+ if(state.paired)return '<h3>Phone connected</h3><p>Your paired browser can view the workspace and edit cards while this Mac stays awake. Stop access before switching networks or pairing a different phone.</p>'+stop
+ if(state.url){
+  if(!state.pin)return '<h3>Code expired</h3><div class="tags">'+button('renew','New code')+stop+'</div>'
+  return `<h3>Scan with your iPhone camera</h3><p>Use the same private Wi-Fi. Open the link and enter this one-time code.</p>
+  <div class="phoneScan"><img width="216" height="216" src="data:image/png;base64,${esc(state.qr)}" alt="QR code for the private Branchview address"><span>${esc(state.url)}</span>
+  <strong>${esc(state.pin)}</strong><small>Expires in ${Math.ceil(state.seconds/60)} min · One use</small></div>
+  <p>If Safari shows a certificate warning, stop and check your certificate. Keep this Mac awake.</p>${stop}`
+ }
+ const intro='<h3>Connect your iPhone</h3><p>Use the same private Wi-Fi. A paired phone can see your workspace and edit cards. Access ends when you stop sharing or restart Branchview.</p>'
+ if(state.needsSetup)return intro+'<h4>One-time setup</h4><p>Create a certificate for this Mac. Finder will select the public file to AirDrop to your iPhone. Only continue on personal devices where you can approve a trusted certificate.</p>'+button('prepare','Create certificate and show in Finder')
+ const help=state.personal?`<details ${state.fresh?'open':''}><summary>Set up this iPhone once</summary><ol>
+ <li>In Finder, share only <b>Branchview.cer</b> via AirDrop to your iPhone.</li>
+ <li>On iPhone, open Settings → Profile Downloaded and install the certificate you just sent.</li>
+ <li>Go to Settings → General → About → Certificate Trust Settings. Enable full trust only for your own Branchview certificate. Remove the profile when you stop using it.</li></ol>
+ ${button('reveal','Show certificate in Finder','outline compact')}</details>`:''
+ return intro+help+'<p>Start to display a QR code and a four-digit code for five minutes.</p>'+button('start','Start phone access')
+}
+async function phoneAction(op){
+ const box=$('#phonePanel')
+ if(!box||!live||!canAdd)return
+ clearTimeout(phonePoll)
+ const seq=++phoneRequest
+ if(op!=='status')box.innerHTML='<p role="status">Updating phone access…</p>'
+ try{
+  const res=await fetch('/phone',{method:'POST',headers:hostHeaders(),cache:'no-store',redirect:'error',body:JSON.stringify({action:op})})
+  if(res.status===412){box.innerHTML='<p>Branchview restarted. Reload the Mac tab to check phone access.</p>'+action('reload','Reload workspace','primary');return}
+  const state=await res.json()
+  if(seq!==phoneRequest||!box.isConnected||!panel.open)return
+  if(state.stopped)return phoneAction('status')
+  state.fresh=['prepare','reveal'].includes(op)
+  box.innerHTML=phoneView(state)
+  if(state.url||state.paired)phonePoll=setTimeout(()=>{if(panel.open&&box.isConnected)phoneAction('status')},3000)
+ }catch{
+  if(seq===phoneRequest)box.innerHTML=phoneView({error:'Could not reach Branchview. Reload this page and check phone access.'})
+ }
 }

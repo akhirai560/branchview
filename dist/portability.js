@@ -1,7 +1,7 @@
 'use strict'
 const browserBackup=(()=>{
  const format='branchview.browser',maxBytes=12*1024*1024
- const fields=['.appearance','.folded','.prOnly','.interval','.since','.read','.scopes','.stars','.grouping']
+ const fields=['.appearance','.folded','.prOnly','.interval','.since','.read','.scopes','.stars','.grouping','.lists']
  const mode=()=>live?'local':'demo'
  const record=v=>v!==null&&typeof v==='object'&&!Array.isArray(v)
  const allowed=k=>fields.includes(k)||k.startsWith('.portrait.')||!live&&(k===''||k==='.readingSeed')
@@ -31,11 +31,24 @@ const browserBackup=(()=>{
   }
   ensure(exact(v,['style','glasses','skin','hair','shirt','background'])&&validDesign(v))
  }
+ function validateChecklists(lists){
+  ensure(Array.isArray(lists)&&lists.length<=20)
+  let total=0
+  for(const group of lists){
+   ensure(exact(group,['title','items'])&&text(group.title,120))
+   ensure(Array.isArray(group.items)&&group.items.length<=200)
+   total+=group.items.length
+   ensure(total<=500)
+   for(const item of group.items){
+    ensure(exact(item,['text','done'])&&text(item.text,500)&&item.text.trim()&&typeof item.done==='boolean')
+   }
+  }
+ }
  function validateCards(cards){
   ensure(Array.isArray(cards)&&cards.length<=2500)
   const ids=new Set()
-  const limits={title:2048,note:1400,lane:20,type:20,url:4096,session:128,ref:1024,feature:1600,due:10,priority:10,sourceUrl:4096,sourceRepo:512,sessionUrl:4096}
-  const options={lane:lanes,type:['Task','Review','Read','Feature','Build'],priority:['Normal','High','Low']}
+  const limits={title:2048,note:1400,lane:20,type:20,url:4096,session:128,ref:1024,feature:1600,due:10,priority:10,sourceUrl:4096,sourceRepo:512,sessionUrl:4096,topic:120,listId:64}
+  const options={lane:[...lanes,'Needs me'],type:['Task','Review','Read','Feature','Build'],priority:['Normal','High','Low','P1','P2','P3','P4','P5']}
   for(const c of cards){
    ensure(record(c)&&Number.isSafeInteger(c.id)&&c.id>0&&!ids.has(c.id))
    ids.add(c.id)
@@ -43,9 +56,13 @@ const browserBackup=(()=>{
    for(const [name,x] of Object.entries(c)){
     if(name==='id')continue
     if(name==='parentId'){ensure(Number.isSafeInteger(x)&&x>0);continue}
-    if(name==='done'){ensure(typeof x==='boolean');continue}
+    if(name==='done'||name==='archived'){ensure(typeof x==='boolean');continue}
+    if(name==='position'){ensure(Number.isFinite(x)&&Math.abs(x)<=1e12);continue}
+    if(name==='labels'){ensure(Array.isArray(x)&&x.length<=12&&x.every(v=>text(v,40)));continue}
+    if(name==='checklists'){validateChecklists(x);continue}
     if(name==='completedAt'){ensure(timestamp(x));continue}
     ensure(Object.hasOwn(limits,name)&&text(x,limits[name]))
+    if(name==='listId')ensure(x.trim())
     if(Object.hasOwn(options,name))ensure(options[name].includes(x))
     if(x&&['url','sourceUrl','sessionUrl'].includes(name))ensure(validHttps(x,name==='sourceUrl'))
    }
@@ -72,7 +89,11 @@ const browserBackup=(()=>{
   if(['.prOnly','.folded','.readingSeed'].includes(k))ensure(typeof v==='boolean')
   if(k==='.interval')ensure([0,10,30,60].includes(v))
   if(k==='.since')ensure(timestamp(v)&&v<=Date.now()+24*60*60*1000)
-  if(k==='.stars')ensure(Array.isArray(v)&&v.length<=25&&v.every(repo)&&new Set(v.map(n=>n.toLowerCase())).size===v.length)
+  if(k==='.stars')ensure(Array.isArray(v)&&v.length<=100&&v.every(repo)&&new Set(v.map(n=>n.toLowerCase())).size===v.length)
+  if(k==='.lists'){
+   ensure(Array.isArray(v)&&v.length<=24&&v.every(name=>text(name,64)&&name.trim()))
+   ensure(new Set(v).size===v.length&&lanes.every(name=>v.includes(name)||name==='On hold'&&v.includes('Needs me')))
+  }
   if(k==='.scopes'){
    ensure(record(v)&&Object.keys(v).length<=10000)
    for(const [name,value] of Object.entries(v))ensure(repo(name)&&['brief','watch','quiet','hidden'].includes(value))
@@ -169,13 +190,13 @@ const browserBackup=(()=>{
    const scopes=Object.values(v['.scopes'])
    info.push(['Repository settings',scopes.length+' · '+scopes.filter(tracking).length+' tracked'])
   }
+  if(v['.lists'])info.push(['Board lists',v['.lists'].length])
   if(v['.stars'])info.push(['Favourites',v['.stars'].length])
   if(v['.grouping'])info.push(['Saved groups',v['.grouping'].length])
   if(v['.read'])info.push(['Read alerts',Object.keys(v['.read']).length])
   if(v['.since']!==undefined)info.push(['Alert history',new Date(v['.since']).toLocaleDateString()])
   if(v['.appearance'])info.push(['Theme',v['.appearance']])
   if(v['.folded']!==undefined)info.push(['Sidebar',v['.folded']?'Collapsed':'Expanded'])
-  if(v['.prOnly']!==undefined)info.push(['PR-only mode',v['.prOnly']?'On':'Off'])
   const portraits=Object.keys(v).filter(k=>k.startsWith('.portrait.')).length
   if(portraits)info.push(['Avatars',portraits])
   if(!live&&v[''])info.push(['Demo cards',v[''].length])
@@ -187,7 +208,7 @@ const browserBackup=(()=>{
 
 function portabilityPanel(){
  const scope=live?'For board data on the server, open Connections → Updates and backups.':'This demo also saves your cards, including notes and links.'
- return '<div class="pad portability"><h3>Move browser settings</h3><p>Take tracking, favourites, saved groups, read alerts, avatars and appearance to another browser or address. '+scope+'</p><p>Keep this JSON file private. It may contain names and photos. Host credentials and AI settings stay on the server.</p>'+
+ return '<div class="pad portability"><h3>Move browser settings</h3><p>Take board list order, tracking, favourites, saved groups, read alerts, avatars and appearance to another browser or address. '+scope+'</p><p>Keep this JSON file private. It may contain names and photos. Host credentials and AI settings stay on the server.</p>'+
  '<button type="button" class="outline" data-portability="export">'+ic('download',16)+'Download browser backup</button>'+
  '<h3>Restore from a file</h3><p>Only open your own backup. Review it here before changing anything. Restoring leaves scheduled refresh on Manual and sends nothing to an AI provider.</p>'+
  '<label>Browser backup · JSON up to 12 MB<input type="file" id="browserBackupFile" accept=".json,application/json"></label>'+

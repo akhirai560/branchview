@@ -12,7 +12,6 @@ from http.client import HTTPSConnection
 from urllib.parse import urlencode
 
 import branchview as bv
-import session_hook as hook
 from test_branchview import NOW, fixture
 
 
@@ -36,7 +35,7 @@ class TestPlanner(unittest.TestCase):
             self.assertEqual(len(bv.snapshot(config)['repos']),500)
             self.assertEqual(req.call_count,4)
             with self.assertRaises(ValueError):
-                bv.snapshot(config,list(range(26)))
+                bv.snapshot(config,list(range(101)))
 
     def test_quiet_github_assignment(self):
         config={'repositories':['gh:example/a','gh:example/b'],'brief':[],'github_orgs':['example']}
@@ -79,19 +78,6 @@ class TestPlanner(unittest.TestCase):
                 bv.cached_snapshot({'repositories':['gh:example/chat']},[0])
             self.assertEqual(req.call_count,4)
 
-    def test_signals_are_minimal(self):
-        uid='aaaaffff-1111-2222-3333-000000000000'
-        for event,state in [('UserPromptSubmit','Running'),('PermissionRequest','Needs approval'),('Stop','Turn finished')]:
-            hook.record('codex',dict(session_id=uid,hook_event_name=event,prompt='private prompt'),self.home)
-            self.assertFalse(hook.discover({},self.home))
-            self.assertEqual(hook.discover({'signals':True},self.home)[0]['status'],state)
-        self.assertNotIn('private prompt',next(self.home.rglob('*.json')).read_text())
-        path=self.home/'projects'/'sample'
-        path.mkdir(parents=True)
-        (path/(uid+'.jsonl')).write_text('not valid json')
-        os.environ['CLAUDE_CONFIG_DIR']=str(self.home)
-        self.assertEqual(hook.discover({'discover_files':True},self.home)[0]['status'],'Recent')
-
     def test_board_conflict(self):
         data=dict(version=0,tasks=[dict(id=4,title='First')])
         self.assertEqual(bv.save_cards(data),1)
@@ -107,7 +93,7 @@ class TestPlanner(unittest.TestCase):
         context=ssl.create_default_context(cafile=str(cert))
         make_server=bv.ThreadingHTTPServer
         with patch.object(bv,'ThreadingHTTPServer',side_effect=lambda addr,handler:make_server(('127.0.0.1',0),handler)), bv.phone('192.168.1.5',str(cert),str(key)) as server:
-            server.pin='12345678'
+            server.pin='0123'
             server.tries=5
             server.expiry=bv.time.monotonic()+60
             server.token='only-a-test'
@@ -126,11 +112,11 @@ class TestPlanner(unittest.TestCase):
                 code,cookie,_=req('POST','/pair',urlencode(dict(pin=server.pin)))
                 self.assertEqual(code,303)
                 self.assertIn('Secure',cookie)
-                self.assertEqual(req('POST','/pair','pin=12345678')[0],403)
+                self.assertEqual(req('POST','/pair','pin=0123')[0],403)
                 headers['Cookie']=cookie.split(';')[0]
                 self.assertIn(b'local.js',req('GET','/')[2])
                 headers['X-Branchview-Host']=json.loads(req('GET','/catalog')[2])['host']
-                for path in ['/local.js','/planner.js','/sessions','/catalog','/snapshot','/board']:
+                for path in ['/local.js','/planner.js','/catalog','/snapshot','/board']:
                     self.assertEqual(req('GET',path)[0],200)
                 self.assertEqual(req('POST','/avatar','{}')[0],403)
                 self.assertEqual(req('GET','/config.json')[0],404)

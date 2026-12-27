@@ -85,6 +85,7 @@ class Connections:
         self.store = store
         pattern = GITHUB_URL if provider == "gh" else URL
         self.records = {}
+        self.version = 0
         self.locked = False
         if store:
             try:
@@ -102,7 +103,7 @@ class Connections:
 
     def public(self):
         return dict(keychain=bool(self.store), locked=self.locked,
-                    urls=[dict(url=url, remembered=row['remember'])
+                    urls=[dict(url=url, remembered=row['remember'], **({'apiToken':True} if row.get('email') else {}))
                           for url, row in self.records.items()])
 
     def tokens(self):
@@ -127,3 +128,4 @@ class Connections:
             except Exception:
                 raise ConnectionIssue('Keychain could not update this connection. Check access, reload the dashboard and try again.') from None
         self.records = updated
+        self.version += 1

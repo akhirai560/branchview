@@ -123,6 +123,30 @@ class TestWorkspace(WorkspaceServer):
         self.assertEqual(self.http('/board')['tasks'],[card])
         self.assertEqual(validate_cards(dict(version=0,tasks=[{'id':1,'title':'old'}]))[0]['title'],'old')
 
+    def test_checklists_roundtrip_and_limits(self):
+        item=dict(text='Check mobile layout',done=False)
+        group=dict(title='QA',items=[item,dict(text='Desktop',done=True)])
+        card=dict(id=1,title='Launch',topic='Release',position=-3.5,archived=False,
+                  listId='Prêt pour QA',labels=['Mobile','Urgent'],checklists=[group,dict(title='Rollout',items=[])])
+        tasks=[card,dict(id=2,title='Legacy'),dict(id=3,title='Extra',parentId=1,labels=[],checklists=[])]
+        self.assertEqual(self.http('/board',dict(version=0,tasks=tasks)),dict(version=1))
+        for change in [dict(listId=' '),dict(listId='x'*65),dict(topic='x'*121),dict(topic=None),
+                       dict(archived=1),dict(position=True),dict(position=float('nan')),dict(position=1e12+1),
+                       dict(position=-float('inf')),dict(labels='mobile'),dict(labels=['x']*13),
+                       dict(labels=['x'*41]),dict(labels=[1]),dict(checklists=None),
+                       dict(checklists=[group]*21),dict(checklists=[dict(group,title='x'*121)]),
+                       dict(checklists=[dict(group,unknown=True)]),dict(checklists=[dict(group,items=[item]*201)]),
+                       dict(checklists=[dict(group,items=[item]*167)]*3)]:
+            with self.subTest(field=next(iter(change))):
+                self.http('/board',dict(version=1,tasks=[dict(card,**change)]),status=400)
+        for bad in [None,'x',{},dict(item,done=1),dict(item,extra=True),dict(item,text='  '),dict(item,text='x'*501)]:
+            broken=dict(card,checklists=[dict(group,items=[bad])])
+            self.http('/board',dict(version=1,tasks=[broken]),status=400)
+        self.assertEqual(self.http('/board')['tasks'],tasks)
+        boundary=dict(card,topic='x'*120,position=1e12,archived=True,labels=['x'*40]*12,
+                      checklists=[dict(group,items=[item]*200)]*2+[dict(group,items=[item]*100)])
+        self.assertEqual(validate_cards(dict(version=0,tasks=[boundary])),[boundary])
+
     def test_subcards_roundtrip_and_invalid_hierarchies(self):
         top = dict(id=1,title='Feature')
         sub = dict(id=2,title='QA',parentId=1)

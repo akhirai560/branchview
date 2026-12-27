@@ -22,7 +22,7 @@ function client(live=true){
   URL,Blob,atob,localStorage,clearTimeout(){},setTimeout(){},downloads:[]
  })
  const run=code=>vm.runInContext(code,context,{timeout:2000})
- for(const name of ['art','sync','workspace','analysis','planner','updates','portability','app']){
+ for(const name of ['art','sync','workspace','analysis','ask','insights','planner','updates','portability','app']){
   const data=fs.readFileSync(path.join(__dirname,'dist',name+'.js'),'utf8')
   run(data.replace(/\nstart\(\);?\s*$/,'\n'))
  }
@@ -184,4 +184,73 @@ test('Demo backup preserves subcards and rejects missing parents',()=>{
  api.apply(file,api.snapshot())
  assert.equal(get('')[0].parentId,1)
  assert.throws(()=>api.validate({...file,settings:{'':[cards[0]]}}))
+})
+
+test('Restores list order, empty lists, topics and nested checklists with strict validation',()=>{
+ const {api,set,get}=client(false)
+ const lists=['To do','Ready to ship','In progress','Needs me','Done','Later']
+ const item={text:'Verify mobile',done:false}
+ const group={title:'QA',items:[item,{text:'Verify desktop',done:true}]}
+ const card={id:1,title:'Launch',topic:'Release',listId:'Ready to ship',labels:['Urgent'],position:1.5,
+  checklists:[group,{title:'Rollout',items:[]}],archived:true}
+ set('',[card])
+ set('.lists',lists)
+ const file=api.snapshot()
+ set('',[])
+ set('.lists',lists.slice().reverse())
+ api.apply(file,api.snapshot())
+ assert.deepEqual(get(''),[card])
+ assert.deepEqual(get('.lists'),lists)
+ for(const bad of [[],lists.slice(1),[...lists,'  '],[...lists,'Done'],[...lists,'x'.repeat(65)],
+  [...lists,...Array.from({length:19},(_,i)=>String(i))]]){
+  assert.throws(()=>api.validate({...file,settings:{'.lists':bad}}))
+ }
+ const invalid=change=>assert.throws(()=>api.validate({...file,settings:{'':[{...card,...change}]}}))
+ for(const change of [{labels:[1]},{labels:Array(13).fill('x')},{labels:['x'.repeat(41)]},{topic:'x'.repeat(121)},
+  {listId:' '},{archived:1},{position:Infinity},{position:1e12+1},{checklists:[{...group,extra:1}]},
+  {checklists:Array(21).fill(group)},{checklists:[{...group,items:Array(201).fill(item)}]},
+  {checklists:Array(3).fill({...group,items:Array(167).fill(item)})}])invalid(change)
+ for(const bad of [null,{},{...item,text:' '},{...item,done:1},{...item,text:'x'.repeat(501)},{...item,extra:0}]){
+  invalid({checklists:[{...group,items:[bad]}]})
+ }
+})
+
+test('Board snapshots isolate nested changes and merge independent ticks without hiding structural conflicts',()=>{
+ const {run}=client()
+ run(`const original=[{id:1,title:'Ship',topic:'Release',labels:['Ops'],checklists:[{title:'Verify',items:[
+  {text:'Linux',done:false},{text:'Mac',done:false}]}]}]
+ receiveBoard(pending.epoch,{version:2,tasks:original})
+ tasks[0].checklists[0].items[0].done=true
+ const remote=copyCards(original)
+ remote[0].checklists[0].items[1]={done:true,text:'Mac'}
+ const result=mergeCards(pending.base,tasks,remote)`)
+ assert.equal(run('pending.base[0].checklists[0].items[0].done'),false)
+ assert.equal(run('result.conflicts.length'),0)
+ assert.equal(run('result.cards[0].checklists[0].items.every(item=>item.done)'),true)
+ assert.equal(run('mergeCards(original,tasks,copyCards(original)).conflicts.length'),0)
+ assert.equal(run("remote[0].checklists[0].items[0].text='Windows'; mergeCards(original,tasks,remote).conflicts.length"),1)
+ assert.match(run('summarizeCard(tasks[0])'),/Release.*Ops.*Verify.*☑ Linux.*☐ Mac/)
+ run('render=()=>{};adoptBoard({tasks:remote,version:3},{cards:remote});tasks[0].labels.push("new")')
+ assert.equal(run('pending.base[0].labels.length'),1)
+})
+
+test('Checklist clicks during a save keep a separate snapshot for each revision',async()=>{
+ const {run}=client()
+ await run(`const sent=[]
+ api=async(path,data)=>{
+  sent.push(data)
+  if(sent.length===1){
+   tasks[0].checklists[0].items[0].done=true
+   tasks[0].labels.push('Done')
+   save()
+  }
+  return {version:data.version+1}
+ }
+ tasks=[{id:1,title:'QA',labels:[],checklists:[{title:'Smoke test',items:[{text:'Launch app',done:false}]}]}]
+ save()`)
+ assert.equal(run('sent.length'),2)
+ assert.equal(run('sent[0].tasks[0].checklists[0].items[0].done'),false)
+ assert.equal(run('sent[0].tasks[0].labels.length'),0)
+ assert.equal(run('sent[1].tasks[0].checklists[0].items[0].done'),true)
+ assert.equal(run('pending.base[0].labels.join()'),'Done')
 })
