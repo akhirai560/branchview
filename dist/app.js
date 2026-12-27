@@ -499,7 +499,7 @@ function show(cmd,again=false){
  if(cmd==='setup:updates')showBackupStatus()
  panel.scrollTop=0;if(focus)$(focus).focus();else $('#drawer .cardtop button')?.focus({preventScroll:true})
 }
-panel.addEventListener('close',()=>{if(!panel.open){const token=$('#providerToken');if(token)token.value='';stack=[];panelTrail=[];analysis=null;applyDelayed()}})
+panel.addEventListener('close',()=>{if(!panel.open){const secret=$('#oauthSecret');if(secret)secret.value='';const token=$('#providerToken');if(token)token.value='';stack=[];panelTrail=[];analysis=null;applyDelayed()}})
 panel.onclick=e=>{const r=panel.getBoundingClientRect();if(e.target===panel&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))panel.close()}
 panel.oninput=e=>{
  if(['sessionUrl','url'].includes(e.target.id))e.target.setCustomValidity('')
@@ -518,6 +518,7 @@ function searchItems(q){
 panel.onsubmit=e=>{
  e.preventDefault()
  if(e.target.id==='manualForm'){manualGrouping();return}
+ if(e.target.id==='oauthForm'){oauthAction('begin');return}
  if(e.target.id==='providerForm'){connectProvider(e.target);return}
  if(e.target.id==='addReposForm'){addRepositories(e.target);return}
  if(e.target.id==='resolveCards'){resolveCards(e.target);return}
@@ -572,6 +573,7 @@ document.onclick=e=>{
  const cmd=btn.dataset.do||'', [op,a,b]=cmd.split(':')
  if(['source','date','filter'].includes(op)){popup(btn,op);return}
  menu.hidden=true
+ if(op==='oauth'){oauthAction(a,btn);return}
  if(op==='providerChange'||op==='providerDisconnect'){manageProvider(op,a,btn);return}
  if(op==='hostBackup'){createHostBackup(btn);return}
  if(['portability','setup','addRepos','recover','conflict','standup','report','changes'].includes(op)){show(cmd);return}
@@ -723,7 +725,7 @@ async function start(){
   try{sessions=await api('sessions')}catch{warnings.push('Session metadata could not be loaded.')}
  }else{setupSample();upgradeReadMarkers();restoreNames()}
  render();updateSaveState();scheduleNext()
- if(live&&canAdd&&['bb','gh'].some(src=>details[providerName(src)]?.urls.some(row=>row.remembered)&&providerIds(src).length)){
+ if(live&&canAdd&&['bb','gh'].some(src=>(details.oauth?.[src]?.selected.length||details[providerName(src)]?.urls.some(row=>row.remembered))&&providerIds(src).length)){
   await refresh()
  }
 }

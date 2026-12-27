@@ -16,10 +16,10 @@ Ten pull requests across two repositories might be one feature. Branchview puts 
 
 You need Git and Python 3.10 or newer. Branchview uses the Python standard library. Check with `python3 --version`. On a managed Mac, use your organization’s approved tools and policies.
 
-For a fresh installation, paste this into Terminal. It uses the 0.5.4 preview so the launcher is available even before the changes reach the default branch.
+For a fresh installation, paste this into Terminal. It uses the 0.5.5 preview so the launcher is available even before the changes reach the default branch.
 
 ```sh
-git clone --branch v0.5.4-macos.1 https://github.com/akhirai560/branchview.git "$HOME/branchview" &&
+git clone --branch v0.5.5-macos.1 https://github.com/akhirai560/branchview.git "$HOME/branchview" &&
 cd "$HOME/branchview" &&
 ./branchview
 ```
@@ -49,7 +49,7 @@ Paste this into **Claude Code** or **OpenAI Codex** with local Terminal access o
 
 ```text
 Set up Branchview on this Mac and start it for the current login session.
-Use https://github.com/akhirai560/branchview.git at tag v0.5.4-macos.1.
+Use https://github.com/akhirai560/branchview.git at tag v0.5.5-macos.1.
 Check Git and Python 3.10+ first. Follow this Mac’s IT policies. If a
 required tool is missing, tell me what I need. Do not use sudo, disable
 macOS protections, create a login item or change my shell profile.
@@ -61,8 +61,8 @@ app or another service owns it, explain what to close and leave it alone.
 
 From the checkout run ./branchview, then ./branchview status. Verify that
 http://127.0.0.1:8765/ serves Branchview and open the dashboard if needed.
-Show me Connections and let me enter my GitHub or Bitbucket URL and token
-myself with Remember connection checked. Never request or read my token,
+Show me Connections and let me complete OAuth or enter a read-only token
+myself. Never request or read a token, consumer secret or sign-in code,
 put it in a command or file, or inspect my Keychain. Do not enable AI,
 phone access or other optional integrations.
 
@@ -72,7 +72,20 @@ and stopping the server, using the actual installation path.
 
 ### Connect GitHub or Bitbucket
 
-Open **Connections** in the local dashboard and choose your provider. Use a read-only token with access to the intended repository.
+Open **Connections** at `http://127.0.0.1:8765/` on the host computer. Choose a provider.
+
+- **GitHub** — Choose **Continue with GitHub**. Open the approval link, enter the code displayed by Branchview, check the account and permissions, and approve. Branchview uses a shared [device flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps) registration. Public access is the default request. **Include private repositories** requests [repo scope](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps), which includes write access. Use a fine-grained read-only token below if you want to restrict permissions to particular repositories.
+- **Bitbucket Cloud** — Create an [OAuth consumer](https://support.atlassian.com/bitbucket-cloud/docs/use-oauth-on-bitbucket-cloud/) in workspace settings with Account, Repositories, Pull requests and Pipelines read permissions. Set the callback to `http://127.0.0.1:8765/oauth/bitbucket/callback`. Enter the key and secret only in the local dashboard and approve in the same browser. If you cannot create a consumer, use a token below.
+
+Return to Branchview, choose a workspace for Bitbucket, select up to 25 repositories per page and click **Connect and refresh**. This list controls Branchview’s feed requests. Provider permissions can be broader. Existing per-repository tokens take precedence.
+
+Branchview saves OAuth credentials in the local login Keychain on macOS and uses memory on other systems. It renews expiring credentials when possible. **Disconnect** removes the local sign-in and keeps the repository list. Revoke the grant in provider settings to remove authorization there.
+
+**Optional MCP workflow.** Expand **Use MCP with an external assistant** to copy a review prompt for a compatible MCP client. Check repository names before sharing. The client needs its own provider connection. Branchview does not pass it credentials or run an MCP server.
+
+#### Use a read-only token
+
+Expand **Use a read-only token** and enter the URL and token for the intended repository.
 
 | Choose | URL to paste | Read permissions |
 | --- | --- | --- |
@@ -85,7 +98,7 @@ On macOS, the app and Python server can save connections in your local login Key
 
 ### Other ways to run
 
-- **Apple silicon Mac** — [Download the macOS preview](https://github.com/akhirai560/branchview/releases/tag/v0.5.4-macos.1) for macOS 13 or later. Drag Branchview into Applications. Python is included. Launch from the Dock or run `/Applications/Branchview.app/Contents/Resources/branchview` in Terminal. The preview is ad hoc signed and unnotarized, so macOS may block it. [Build instructions](macos/README.md).
+- **Apple silicon Mac** — [Download the macOS preview](https://github.com/akhirai560/branchview/releases/tag/v0.5.5-macos.1) for macOS 13 or later. Drag Branchview into Applications. Python is included. Launch from the Dock or run `/Applications/Branchview.app/Contents/Resources/branchview` in Terminal. The preview is ad hoc signed and unnotarized, so macOS may block it. [Build instructions](macos/README.md).
 - **Foreground or other platforms** — From the extracted source folder run `python3 branchview.py` (Windows users can use `py branchview.py`). Keep Terminal open and press Ctrl+C to stop. Add `--no-browser` to skip opening a tab.
 - **Demo** — Open `dist/index.html` in a browser to explore fictional activity. The demo uses separate browser storage and makes no provider requests.
 
@@ -114,10 +127,10 @@ AI is optional. See [repository permissions, data sharing and request limits](do
 
 ## Updating Branchview
 
-Version **0.5.4** stores your board and repository settings in `~/.branchview` by default. If you use `BV_HOME`, keep the same absolute path. Browser preferences, avatars and saved groups have a separate export.
+Version **0.5.5** stores your board and repository settings in `~/.branchview` by default. If you use `BV_HOME`, keep the same absolute path. Browser preferences, avatars and saved groups have a separate export.
 
 1. Save pending edits. In **Connections → Updates and backups**, create a workspace ZIP and download the browser backup on each device. Keep these unencrypted files private.
-2. Stop the background job with `./branchview stop`, quit the Dock app or press Ctrl+C in a foreground Terminal. Check `git status` before updating. Preserve any edits. For the pinned preview, run `git fetch --tags` then `git switch --detach v0.5.4-macos.1` in a clean checkout, substituting a newer release tag when available. For a checkout tracking main, use `git pull --ff-only` instead. For a ZIP, extract separately. Then check the workspace.
+2. Stop the background job with `./branchview stop`, quit the Dock app or press Ctrl+C in a foreground Terminal. Check `git status` before updating. Preserve any edits. For the pinned preview, run `git fetch --tags` then `git switch --detach v0.5.5-macos.1` in a clean checkout, substituting a newer release tag when available. For a checkout tracking main, use `git pull --ff-only` instead. For a ZIP, extract separately. Then check the workspace.
 
    ```sh
    python3 branchview.py --doctor

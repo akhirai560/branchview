@@ -1,5 +1,6 @@
 import base64
 import provider_connections
+import provider_oauth
 import ai_gateway
 import briefing
 import datetime as dt
@@ -73,6 +74,7 @@ def request(url, headers, body=None):
 PROVIDERS={'gh':('GitHub','api.github.com'),'bb':('Bitbucket','api.bitbucket.org')}
 PAUSE_LOCK=Lock()
 PAUSED={}
+OAUTH={src:provider_oauth.Account(src) for src in PROVIDERS}
 BB_CONNECTIONS=provider_connections.Connections()
 GH_CONNECTIONS=provider_connections.Connections(provider="gh")
 
@@ -122,7 +124,7 @@ def provider_read(src,url,headers,label):
         with exc:
             response_headers=exc.headers or {}
             if exc.code==401:
-                if src=='gh' and GH_CONNECTIONS.records:
+                if src=='gh' and (GH_CONNECTIONS.records or OAUTH['gh'].data.get('login')):
                     raise FeedError(label+' · Check token access in Connections → GitHub.') from None
                 if src=='bb' and headers.get('Authorization','').startswith('Bearer '):
                     raise FeedError(label+' · Reconnect this repository in Connections → Bitbucket.') from None
@@ -144,7 +146,7 @@ def provider_read(src,url,headers,label):
 
 def feeds(src, name):
     if src == 'gh':
-        token = GH_CONNECTIONS.tokens().get(name.lower()) or env('BV_GITHUB_TOKEN')
+        token = GH_CONNECTIONS.tokens().get(name.lower()) or OAUTH['gh'].token(name) or env('BV_GITHUB_TOKEN')
         h = {'Authorization':'Bearer '+token} if token else {}
         base = 'https://api.github.com/repos/'+name
         return h, {
@@ -154,7 +156,7 @@ def feeds(src, name):
             'build':base+'/actions/runs?per_page=50'}
     email, token = env('BV_BITBUCKET_EMAIL'), env('BV_BITBUCKET_TOKEN')
     h = {}
-    session_token = BB_CONNECTIONS.tokens().get(name.lower())
+    session_token = BB_CONNECTIONS.tokens().get(name.lower()) or OAUTH['bb'].token(name)
     if session_token:
         h['Authorization'] = 'Bearer ' + session_token
     elif email and token:
@@ -187,6 +189,8 @@ def normalized(src, name, kind, x):
             description = x.get('body') or ''
             status = 'Merged' if x.get('merged_at') else 'Draft' if x.get('draft') and x['state']=='open' else x['state'].title()
             login=env('BV_GITHUB_LOGIN','').lower()
+            if name.lower() in OAUTH['gh'].data.get('names',[]):
+                login=OAUTH['gh'].data.get('identity','').lower()
             if x['state']=='open' and login:
                 if any((u.get('login') or '').lower()==login for u in x.get('requested_reviewers') or []):
                     reason='Review requested'
@@ -215,6 +219,8 @@ def normalized(src, name, kind, x):
             description = x.get('description') or ''
             status = 'Draft' if x.get('draft') and x['state']=='OPEN' else x['state'].title()
             uid_me=env('BV_BITBUCKET_UUID')
+            if name.lower() in OAUTH['bb'].data.get('names',[]):
+                uid_me=OAUTH['bb'].data.get('identity')
             if uid_me and x['state']=='OPEN':
                 requested=any(r.get('uuid')==uid_me for r in x.get('reviewers') or [])
                 approved=any((p.get('user') or {}).get('uuid')==uid_me and p.get('approved') for p in x.get('participants') or [])
@@ -398,6 +404,12 @@ def catalog(config,local=True):
                  files=settings.get('discover_files') is True,signals=settings.get('signals') is True,
                  models=local and env('BV_AI','off')!='off' and not configured,descriptions=ai['descriptions'])
     if local:
+        details['oauth']={src:account.public() for src,account in OAUTH.items()}
+        for src in PROVIDERS:
+            if details['oauth'][src]['login']:
+                details[src]=True
+                if details['oauth'][src]['selected']:
+                    details['githubPersonal' if src=='gh' else 'bitbucketPersonal']=True
         details['bitbucket']=BB_CONNECTIONS.public()
         details['github']=GH_CONNECTIONS.public()
     return dict(host=HOST_INSTANCE,revision=catalog_id(specs),connections=details,aiSettings=ai,eligible=eligible,prOnly=config.get('pr_only') is True,
@@ -423,7 +435,10 @@ def bitbucket_next(url,response):
 def read_repo(args):
     ri,spec,pr_only=args
     src,name=spec.split(':')
-    headers,urls=feeds(src,name)
+    try:
+        headers,urls=feeds(src,name)
+    except Exception:
+        return [],[name+' · Reconnect in Connections → '+PROVIDERS[src][0]+'.'],dict(provider=src,attempted=1,succeeded=0)
     if pr_only:
         urls={'pr':urls['pr']}
     pushes,rows_out,warnings={},{},[]
@@ -642,7 +657,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Referrer-Policy','no-referrer')
         if cookie:
             self.send_header('Set-Cookie',cookie)
-            self.send_header('Location','/')
+            if code==303:
+                self.send_header('Location','/')
         self.send_header('Content-Length',str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -727,11 +743,80 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:
             return self.respond(dict(error=ai_gateway.safe_error(exc)),code=422)
 
+    def oauth_callback(self):
+        if self.server.authority!=HOST or self.headers.get('Host')!=HOST:
+            return self.send_error(403)
+        try:
+            cookies=SimpleCookie(self.headers.get('Cookie',''))
+            browser=cookies['bv_oauth'].value
+            params=parse_qs(urlsplit(self.path).query,max_num_fields=12)
+            OAUTH['bb'].callback(params,browser,request)
+        except Exception:
+            return self.respond(b'Authorization failed or expired. Return to Branchview and try again.', 'text/plain',403)
+        return self.respond(b'Signed in. Close this tab and return to Branchview to select repositories.', 'text/plain',
+                            cookie='bv_oauth=; Max-Age=0; Path=/oauth/bitbucket/callback; HttpOnly; SameSite=Lax')
+
+    def do_oauth(self,n):
+        global config
+        if self.server.authority!=HOST or self.headers.get('Origin')!='http://'+HOST:
+            return self.send_error(403)
+        if not 0<n<=10000:
+            return self.send_error(413)
+        try:
+            payload=json.loads(self.rfile.read(n))
+            if not isinstance(payload,dict):
+                return self.send_error(400)
+            src=payload.get('src')
+            account=OAUTH[src]
+            op=payload.get('op')
+            cookie=None
+            with account.lock:
+                if op=='begin':
+                    result=account.begin(payload)
+                    if src=='bb':
+                        cookie=('bv_oauth='+account.pending['browser']+
+                                '; Max-Age=600; Path=/oauth/bitbucket/callback; HttpOnly; SameSite=Lax')
+                elif op=='poll':
+                    result=account.poll(request)
+                    result['account']=account.public()
+                elif op=='cancel':
+                    account.pending=None
+                    result={}
+                elif op=='discover':
+                    result=account.discover(payload,request)
+                elif op in ('select','disconnect'):
+                    with CATALOG_LOCK,REFRESH:
+                        if CACHE.get('refreshing') or PHONE_CACHE.get('refreshing'):
+                            raise provider_oauth.OAuthError('Finish the current refresh and try again.')
+                        if payload.get('revision')!=catalog_id(config['repositories']):
+                            raise provider_oauth.OAuthError('The catalog changed. Reload the dashboard.')
+                        specs=[]
+                        if op=='disconnect':
+                            account.disconnect()
+                        else:
+                            names=payload.get('names')
+                            account.validate_selection(names)
+                            specs=[src+':'+name for name in names]
+                            config=append_names(EXTRA_REPOS,config,dict(repositories=specs,revision=payload['revision']))
+                            account.select(names)
+                        CACHE.clear()
+                        PHONE_CACHE.clear()
+                        result=dict(**catalog(config),canAdd=True,connected=specs)
+                    with PAUSE_LOCK:
+                        PAUSED.pop(src,None)
+                else:
+                    return self.send_error(400)
+            return self.respond(result,cookie=cookie)
+        except provider_oauth.OAuthError as exc:
+            return self.respond(dict(error=str(exc)),code=422)
+        except Exception:
+            return self.respond(dict(error='Could not complete the request. Check account permissions and retry.'),code=422)
+
     def do_POST(self):
         global config
         if not self.permitted():
             return
-        if self.path not in ('/github/connect','/github/disconnect','/bitbucket/connect','/bitbucket/disconnect','/backup','/board','/avatar','/repositories','/ai/test','/ai/preview','/ai/run') or self.headers.get('X-Branchview')!='1':
+        if self.path not in ('/oauth','/github/connect','/github/disconnect','/bitbucket/connect','/bitbucket/disconnect','/backup','/board','/avatar','/repositories','/ai/test','/ai/preview','/ai/run') or self.headers.get('X-Branchview')!='1':
             return self.send_error(403)
         if not self.headers.get('X-Branchview-Host'):
             return self.respond(dict(error='Reload this tab after updating Branchview.'),code=412)
@@ -739,6 +824,8 @@ class Handler(BaseHTTPRequestHandler):
             n=int(self.headers.get('Content-Length',0))
         except ValueError:
             return self.send_error(400)
+        if self.path=='/oauth':
+            return self.do_oauth(n)
         if self.path in ('/github/connect','/github/disconnect','/bitbucket/connect','/bitbucket/disconnect'):
             if self.server.authority!=HOST or self.headers.get('Origin')!='http://'+HOST:
                 return self.send_error(403)
@@ -848,6 +935,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
 
     def do_GET(self):
+        if self.path.partition('?')[0]==provider_oauth.CALLBACK:
+            return self.oauth_callback()
         if not self.permitted():
             return
         loc=urlsplit(self.path)
@@ -1120,6 +1209,7 @@ if __name__=='__main__':
         server.authority=HOST
         if sys.platform=='darwin':
             from mac_keychain import Keychain
+            OAUTH={src:provider_oauth.Account(src,Keychain(HOME,'oauth-'+src)) for src in PROVIDERS}
             BB_CONNECTIONS=provider_connections.Connections(Keychain(HOME))
             GH_CONNECTIONS=provider_connections.Connections(Keychain(HOME,'github'),'gh')
         wifi=None

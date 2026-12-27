@@ -1,4 +1,4 @@
-Branchview 0.5.4 • Apple silicon • macOS 13 or later
+Branchview 0.5.5 • Apple silicon • macOS 13 or later
 
 Drag Branchview into Applications, eject this disk, then launch Branchview.
 It opens http://127.0.0.1:8765 in your default browser. Click its Dock icon to

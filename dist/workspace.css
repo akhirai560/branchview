@@ -194,12 +194,12 @@ summary:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 .backupcard h3{margin-top:0}
 .backupcard p{font-size:.865rem}
 #backupStatus{margin-bottom:0}
-#providerForm label{display:block;margin-top:18px;font-weight:600}
-#providerForm input{display:block;width:100%;box-sizing:border-box;padding:12px;margin-top:7px;font:inherit;font-weight:400;color:inherit;background:var(--tint);border:1px solid var(--line);border-radius:8px}
+:is(#providerForm,#oauthBox) label{display:block;margin-top:18px;font-weight:600}
+:is(#providerForm,#oauthBox) input{display:block;width:100%;box-sizing:border-box;padding:12px;margin-top:7px;font:inherit;font-weight:400;color:inherit;background:var(--tint);border:1px solid var(--line);border-radius:8px}
 #providerResult:empty{display:none}
 #providerResult{padding:12px;background:var(--tint);border-radius:8px}
-#providerForm .providerRemember{display:flex;align-items:center;gap:9px;cursor:pointer}
-#providerForm input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--accent)}
+:is(#providerForm,#oauthBox) .providerRemember{display:flex;align-items:center;gap:9px;cursor:pointer}
+:is(#providerForm,#oauthBox) input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--accent)}
 .providerAccount{display:grid;gap:7px;overflow-wrap:anywhere;padding:0 0 16px;margin-bottom:16px;border-bottom:1px solid var(--line)}
 .providerAccount small{color:var(--muted)}
 .subcards{margin:12px 0 0;padding-top:9px;border-top:1px solid var(--hair)}
@@ -222,3 +222,12 @@ summary:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 .subsummary{font-size:.86rem;color:var(--sub)}
 #taskform #parentCard{max-width:100%;text-overflow:ellipsis}
 #subentry[hidden]{display:none}
+.connecthelp details{margin:16px 0;border-top:1px solid var(--line);padding-top:16px}
+.connecthelp summary{cursor:pointer;font-weight:600}
+.connecthelp textarea{width:100%;box-sizing:border-box;color:inherit;background:var(--tint);padding:10px}
+#oauthBox button{margin:12px 4px 0 0}
+#oauthBox strong{font:700 1.5rem monospace;letter-spacing:.12em;user-select:all}
+#oauthBox a{color:var(--accent);font-weight:600}
+.oauthRows{max-height:32vh;overflow:auto;overflow-wrap:anywhere}
+#oauthBox .oauthRows label{margin:0;padding:9px 0}
+#oauthBox [hidden]{display:none}

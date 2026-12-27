@@ -445,3 +445,12 @@ test('Host offers both provider forms, remembered connections and session fallba
  assert.doesNotMatch(bb,/Remember connection/)
  assert.doesNotMatch(run("canAdd=false;instructions('gh')"),/type="password"/)
 })
+
+test('OAuth on the host offers private scope disclosure and a Bitbucket callback',()=>{
+ const run=client()
+ run("canAdd=true;details={oauth:{gh:{},bb:{}}}")
+ assert.match(run("instructions('gh')"),/including write access/)
+ assert.match(run("instructions('bb')"),/8765\/oauth\/bitbucket\/callback/)
+ assert.match(run("instructions('bb')"),/Use MCP with an external assistant/)
+ assert.doesNotMatch(run("canAdd=false;instructions('gh')"),/oauthForm/)
+})

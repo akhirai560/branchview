@@ -88,6 +88,103 @@ function connections(){
  </div></aside></div>`
 }
 const providerName=src=>src==='gh'?'github':'bitbucket'
+
+function oauthPanel(src){
+ const info=details.oauth?.[src]
+ if(!info)return ''
+ const gh=src==='gh', name=sources[src]
+ if(info.locked)return '<p>Unlock Keychain and restart Branchview to use sign-in.</p>'
+ return `<section id="oauthBox" data-src="${src}">
+ <h3>${ic(src,22)}${info.login?'Signed in as '+esc(info.login):'Sign in with '+name}</h3>
+ <p>${info.stored?'Branchview saves sign-in credentials in macOS Keychain.':'Sign-in lasts until Branchview quits.'}</p>
+ ${info.login?`<p>${info.selected.length} repositories connected</p>
+ ${action('oauth:discover','Choose repositories','primary')} ${action('oauth:disconnect','Disconnect','outline')}`:
+ `<form id="oauthForm" autocomplete="off">
+ ${gh?`<label class="providerRemember"><input type="checkbox" id="privateRepos"> Include private repositories</label>
+ <p>Private access requests GitHub’s repo scope, including write access. For narrower access, use a read-only token below.</p>`:
+ `<p>Create a Bitbucket Cloud OAuth consumer in workspace settings with read access to Account, Repositories, Pull requests and Pipelines. Set its callback to</p>
+ <code>http://127.0.0.1:8765/oauth/bitbucket/callback</code>
+ <label>Consumer key<input id="consumerKey" required maxlength="200" spellcheck="false"></label>
+ <label>Consumer secret<input type="password" id="oauthSecret" required maxlength="512" autocomplete="off"></label>`}
+ <button class="primary" type="submit">Continue with ${name}</button></form>`}
+ <div id="oauthStep"></div><p role="status" id="oauthMessage"></p>
+ </section>`
+}
+async function oauthAction(op,btn){
+ const box=$('#oauthBox')
+ if(!box||box.dataset.busy)return
+ const src=box.dataset.src,step=$('#oauthStep'),msg=$('#oauthMessage')
+ const current=()=>panel.open&&box.isConnected
+ const payload={src,op,revision:catalogRevision}
+ if(op==='disconnect'&&!confirm('Remove this local sign-in? Your repository list stays. Revoke access separately in provider settings.'))return
+ if(op==='begin'){
+  if(src==='gh')payload.private=$('#privateRepos').checked
+  else{
+   payload.client=$('#consumerKey').value.trim()
+   payload.secret=$('#oauthSecret').value.trim()
+   $('#oauthSecret').value=''
+  }
+ }
+ if(op==='discover'){
+  payload.workspace=btn?.dataset.workspace||''
+  payload.page=Number(btn?.dataset.page||1)
+ }
+ if(op==='select')payload.names=Array.from(step.querySelectorAll('input:checked'),el=>el.value)
+ box.dataset.busy='1'
+ msg.textContent=op==='poll'?'Waiting for approval…':'Connecting…'
+ try{
+  const response=await fetch('/oauth',{method:'POST',headers:hostHeaders(),cache:'no-store',redirect:'error',body:JSON.stringify(payload)})
+  if(response.status===412)hostChanged()
+  const data=await response.json()
+  if(!response.ok){msg.textContent=data.error||'Please reload and try again.';return}
+  msg.textContent=''
+  if(op==='select'||op==='disconnect'){
+   applyCatalog(data)
+   const added=new Set(data.connected)
+   let skipped=0
+   repos.forEach((_,i)=>{
+    if(!added.has(repoKey(i).toLowerCase())||tracking(scopes[i]))return
+    if(scopes[i]!=='hidden'&&tracked()<25)scopes[i]='brief'
+    else skipped++
+   })
+   const saved=saveScopes()
+   if(current())panel.close()
+   render()
+   toast(!saved?'Tracking changes last until reload.':op==='disconnect'?'Signed out locally':skipped?'Connected. Manage tracking in Repositories.':'Repositories connected')
+   await refresh()
+   return
+  }
+  if(data.ready){
+   details.oauth[src]=data.account
+   details[src]=true
+   render()
+   if(current()){show('setup:'+src,true);oauthAction('discover')}
+   return
+  }
+  if(!current())return
+  if(op==='cancel'){show('setup:'+src,true);return}
+  if(op==='discover'){
+   const page=payload.page,workspace=payload.workspace
+   const browse=(text,group,n)=>`<button type="button" class="outline compact" data-do="oauth:discover" data-workspace="${esc(group)}" data-page="${n}">${esc(text)}</button>`
+   const rows=data.workspaces?data.workspaces.map(w=>browse(w,w,1)):data.names.map(n=>
+    `<label class="providerRemember"><input type="checkbox" value="${esc(n)}">${esc(n)}${details.oauth[src].selected.includes(n)?' · connected':''}</label>`)
+   step.innerHTML=`<p>${data.workspaces?'Choose a workspace':'Select up to 25 repositories on this page'}</p>
+   <div class="oauthRows">${rows.join('')||'No results on this page.'}</div>
+   ${data.names?.length?action('oauth:select','Connect and refresh','primary'):''}
+   ${workspace?browse('Workspaces','',1):''} ${page>1?browse('Previous',workspace,page-1):''} ${data.more?browse('Next',workspace,page+1):''}`
+   return
+  }
+  if(op==='begin'){
+   $('#oauthForm').hidden=true
+   step.innerHTML=`${data.code?`<p>Enter this code on GitHub</p><strong>${esc(data.code)}</strong>`:''}
+   <p><a href="${esc(data.url)}" target="_blank" rel="noopener noreferrer">Open ${sources[src]} to approve ↗</a></p>${action('oauth:cancel','Cancel','outline')}`
+  }
+  msg.textContent='Waiting for approval…'
+  setTimeout(()=>{if(current())oauthAction('poll')},(data.interval||3)*1000)
+ }catch{msg.textContent='Could not connect. Reload Branchview and try again.'}
+ finally{delete box.dataset.busy}
+}
+
 function providerPanel(src){
  const gh=src==='gh',provider=providerName(src),name=sources[src]
  const state=details[provider]||{urls:[]}
@@ -96,6 +193,8 @@ function providerPanel(src){
  <small>${remembered?'Saved in macOS Keychain':'This session only'}</small>
  <div>${action('providerChange:'+i,'Change token','outline compact')} ${action('providerDisconnect:'+i,'Disconnect','outline compact')}</div></div>`).join('')
  return `<div class="pad connecthelp">
+ ${oauthPanel(src)}
+ <details ${rows||!details.oauth?.[src]?'open':''}><summary>Use a read-only token</summary>
  ${rows}
  <form id="providerForm" data-src="${src}" autocomplete="off">
  <h3>${ic(src,22)}${rows?'Add another connection':'Connect '+name}</h3>
@@ -106,7 +205,11 @@ function providerPanel(src){
  ${state.locked?'<p role="alert">Keychain is locked. Unlock it and restart Branchview to restore saved connections, or connect for this session only.</p>':state.keychain?`<label class="providerRemember"><input id="providerRemember" type="checkbox" checked> Remember connection</label>
  <p>Save in macOS Keychain and refresh tracked activity on launch. Uncheck to keep this token only until you quit.</p>`:'<p>Your token stays in memory until you quit Branchview.</p>'}
  <button class="primary" type="submit">Connect and refresh</button>
- </form><p id="providerResult" role="status" aria-live="polite"></p></div>`
+ </form></details>
+ <details><summary>Use MCP with an external assistant</summary>
+ <p>Copy this prompt into a client with a compatible ${name} MCP server. Review the repository names first. The client uses its own permissions.</p>
+ <textarea readonly rows="4">Use read-only ${name} MCP tools to list pending reviews and failed builds for ${esc(providerIds(src).map(i=>repos[i][0]).join(', ')||'[repository]')}. Include links. Do not change anything.</textarea></details>
+ <p id="providerResult" role="status" aria-live="polite"></p></div>`
 }
 async function manageProvider(op,index,btn){
  const src=$('#providerForm')?.dataset.src
