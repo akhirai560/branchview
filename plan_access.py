@@ -17,13 +17,16 @@ class Unavailable(Exception):
 
 
 class ProtectedStore:
-    def __init__(self, home):
+    def __init__(self, home, service='chatgpt'):
+        if service not in ('chatgpt','claude'):
+            raise ValueError('Unknown account')
+        self.service = service
         self.home = home
 
     def read(self):
         if sys.platform == 'darwin':
-            return Keychain(self.home, 'chatgpt').read()
-        path = self.home / 'chatgpt-private.json'
+            return Keychain(self.home, self.service).read()
+        path = self.home / (self.service+'-private.json')
         if os.name != 'posix' or path.is_symlink():
             raise PermissionError()
         if not path.exists():
@@ -35,9 +38,9 @@ class ProtectedStore:
 
     def write(self, data):
         if sys.platform == 'darwin':
-            Keychain(self.home, 'chatgpt').write(data)
+            Keychain(self.home, self.service).write(data)
         else:
-            write_private(self.home / 'chatgpt-private.json', data)
+            write_private(self.home / (self.service+'-private.json'), data)
 
 
 class Account:
@@ -182,7 +185,7 @@ class Account:
 def ask(payload, account, request):
     import briefing
     if (not isinstance(payload,dict) or set(payload)!={'messages','provider'}
-            or payload['provider'] not in ('chatgpt','api')):
+            or payload['provider'] not in ('chatgpt','api','claude')):
         raise Unavailable('Choose a supported chat provider.')
     messages = payload['messages']
     if not isinstance(messages,list) or not 1<=len(messages)<=11 or len(messages)%2==0:
@@ -203,6 +206,9 @@ def ask(payload, account, request):
     try:
         if payload['provider']=='chatgpt':
             answer = account.complete(system,text)
+        elif payload['provider']=='claude':
+            output = account.complete(system+' Return only JSON with a single string field "answer".',text)
+            answer = ai_gateway.parse_object(output).get('answer')
         else:
             result = ai_gateway.call(os.getenv('BV_AI'),os.getenv('BV_AI_URL'),os.getenv('BV_AI_MODEL'),text,
                                      system+' Return only JSON with a single string field "answer".',4096,request)

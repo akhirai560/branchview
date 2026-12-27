@@ -20,7 +20,7 @@ let loadedSelection='',repoQuery='',featureLimit=8,briefLimit=5,delayed=null,las
 const selectionStamp=()=>JSON.stringify([catalogRevision,dateWindow(),scopes.map(s=>tracking(s)?1:s)])
 const providerIds=src=>repos.map(([,provider],i)=>provider===src&&tracking(scopes[i])?i:-1).filter(i=>i>=0)
 const isStale=()=>live&&last&&loadedSelection!==selectionStamp()
-const setupIcons={updates:'download',gh:'gh',bb:'bb',ai:'sparkle',phone:'laptop'}
+const setupIcons={claude:'sparkle',updates:'download',gh:'gh',bb:'bb',ai:'sparkle',phone:'laptop'}
 function applyCatalog(meta){
  if(hostId&&hostId!==meta.host){hostChanged();throw new Error('412')}
  hostId=meta.host
@@ -67,7 +67,9 @@ function connections(){
   const description=[label(scope,'tracked repo'),auth,stats&&!isStale()&&!refreshFailed&&!staleHost?stats.succeeded+' of '+stats.attempted+' feeds loaded':''].filter(Boolean).join(' · ')
   return connectionRow(src,live&&canAdd&&!details[src]?'Connect '+sources[src]:sources[src],description,...connectionLabel(src))
  }).join('')
- const services=connectionRow('ai','Company AI',live?[aiEnabled?(aiSettingsState.auto?'Automatic grouping':'On-demand analysis'):'Local rules',avatarAI?'Avatar API':'Local avatars'].join(' · '):'Local grouping and illustrations',staleHost?'Restarted':details.models?'Check setup':testResult?.ok?'Verified':testResult?'Test failed':aiEnabled||avatarAI?'Configured':'Off',staleHost||details.models?'caution':testResult?.ok?'good':testResult?'bad':'idle')+
+ const claude=details.claude
+ const services=(live&&canAdd?connectionRow('claude',claude?.ready?'Claude':'Connect Claude',claude?.model||'Anthropic API key',claude?.ready?'Connected':'Setup',claude?.ready?'good':'idle'):'')+
+ connectionRow('ai','Company AI',live?[aiEnabled?(aiSettingsState.auto?'Automatic grouping':'On-demand analysis'):'Local rules',avatarAI?'Avatar API':'Local avatars'].join(' · '):'Local grouping and illustrations',staleHost?'Restarted':details.models?'Check setup':testResult?.ok?'Verified':testResult?'Test failed':aiEnabled||avatarAI?'Configured':'Off',staleHost||details.models?'caution':testResult?.ok?'good':testResult?'bad':'idle')+
  connectionRow('phone','Phone access',live&&!canAdd?'Paired over HTTPS':'Optional pairing on trusted Wi-Fi',live&&!canAdd?'Paired':'Setup',live&&!canAdd?'good':'idle')
  const upgradesRow=connectionRow('updates','Updates and backups',live?'Keep local data between versions':'Keep your board and preferences','v'+release,'idle')
  const time=last?last.toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'}):'No refresh yet'
@@ -166,7 +168,7 @@ async function oauthAction(op,btn){
    const browse=(text,group,n)=>`<button type="button" class="outline compact" data-do="oauth:discover" data-workspace="${esc(group)}" data-page="${n}">${esc(text)}</button>`
    const rows=data.workspaces?data.workspaces.map(w=>browse(w,w,1)):data.names.map(n=>
     `<label class="providerRemember"><input type="checkbox" value="${esc(n)}">${esc(n)}${details.oauth[src].selected.includes(n)?' · connected':''}</label>`)
-   step.innerHTML=`<p>${data.workspaces?'Choose a workspace':'Select up to 25 repositories on this page'}</p>
+   step.innerHTML=`<p>${data.workspaces?'Choose a workspace':'Select repositories on this page'}</p>
    <div class="oauthRows${data.workspaces?' actionGroup':''}">${rows.join('')||'No results on this page.'}</div>
    <div class="actionGroup">${data.names?.length?action('oauth:select','Connect and refresh','primary'):''}
    ${workspace?browse('Workspaces','',1):''} ${page>1?browse('Previous',workspace,page-1):''} ${data.more?browse('Next',workspace,page+1):''}</div>`
@@ -183,6 +185,19 @@ async function oauthAction(op,btn){
  finally{delete box.dataset.busy}
 }
 
+function savedBrowsers(only){
+ if(!live||!canAdd)return ''
+ const buttons=(only?[only]:['gh','bb']).flatMap(src=>{
+  const rows=details[providerName(src)]?.urls||[]
+  return rows.map((r,i)=>{
+   if(!r.browse)return ''
+   const multiple=rows.some(other=>other!==r&&other.browse===r.browse)
+   const name=multiple?r.url.split('/').slice(3).join('/'):r.browse
+   return action('browseSaved:'+src+':'+i,ic(src,16)+'Browse '+esc(name),'outline compact')
+  })
+ }).join('')
+ return buttons?'<h3>Use a saved connection</h3><p>Browse accessible repositories without entering your token again.</p><div class="actionGroup">'+buttons+'</div>':''
+}
 function providerPanel(src){
  const gh=src==='gh',provider=providerName(src),name=sources[src]
  const state=details[provider]||{urls:[]}
@@ -191,13 +206,14 @@ function providerPanel(src){
  <small>${remembered?'Saved in macOS Keychain':'This session only'}</small>
  <div>${action('providerChange:'+i,'Change token','outline compact')} ${action('providerDisconnect:'+i,'Disconnect','outline compact')}</div></div>`).join('')
  return `<div class="pad connecthelp">
+ ${savedBrowsers(src)}
  ${oauthPanel(src)}
  <details ${rows||!details.oauth?.[src]?'open':''}><summary>Use a read-only token</summary>
  ${rows}
  <form id="providerForm" data-src="${src}" autocomplete="off">
  <h3>${ic(src,22)}${rows?'Add another connection':'Connect '+name}</h3>
- <label>${gh?'Repository URL':'Repository or workspace URL'}<input id="providerUrl" type="url" required maxlength="280" spellcheck="false" placeholder="https://${site}/team/repo"></label>
- ${gh?'':'<p>A workspace URL adds up to 25 recently updated repositories.</p>'}
+ <label>${gh&&state.keychain?'Repository, profile or organization URL':gh?'Repository URL':'Repository or workspace URL'}<input id="providerUrl" type="url" required maxlength="280" spellcheck="false" placeholder="https://${site}/team/repo"></label>
+ ${state.keychain?'<p>Keep Remember connection checked to choose from all accessible repositories for an owner or workspace.</p>':gh?'':'<p>Session-only workspace imports include up to 25 recent repositories.</p>'}
  <label>${gh?'Personal access token':'Access token'}<input id="providerToken" type="password" required maxlength="4096" autocomplete="off" spellcheck="false" placeholder="Paste a read-only token"></label>
  ${tokenGuide(src)}
  <p>${gh?'Allow read access to pull requests, contents and Actions for this repository.':'Allow read access to repositories and pull requests, plus pipelines for builds.'}</p>
@@ -250,8 +266,15 @@ async function connectProvider(form){
  if(busy||delayed){msg.textContent='Wait for the current refresh to finish.';return}
  const field=form.querySelector('#providerToken')
  const remember=!!form.querySelector('#providerRemember')?.checked
- const body=JSON.stringify({revision:catalogRevision,url:form.querySelector('#providerUrl').value.trim(),token:field.value.trim(),remember})
+ const url=form.querySelector('#providerUrl').value.trim(),token=field.value.trim()
  field.value=''
+ if(remember&&/^https:\/\/(github\.com|bitbucket\.org)\/[\w.-]+\/?$/i.test(url)){
+  show('wizard')
+  $('#'+src+'Url').value=url
+  $('#'+src+'Url').closest('details').open=true
+  return wizardAction('verify',{[src]:{url,token}})
+ }
+ const body=JSON.stringify({revision:catalogRevision,url,token,remember})
  button.disabled=true
  msg.textContent='Checking access with '+sources[src]+'…'
  try{
@@ -312,14 +335,16 @@ function parseRepos(text){
   if(name.length>256||/\/\.{0,2}$/.test(name))throw new Error('Check the repository name.')
   if(!names.has(name.toLowerCase()))names.set(name.toLowerCase(),name)
  }
- if(!names.size||names.size>25)throw new Error('Enter 1–25 repository URLs.')
+ if(!names.size||names.size>100)throw new Error('Enter 1–100 repository URLs.')
  return [...names.values()]
 }
 function addReposPanel(){
  if(live&&!canAdd)return '<div class="pad"><p>Add repositories from the computer running the local server. Paired devices can choose which existing repos to track.</p></div>'
  return `<form id="addReposForm" class="pad connecthelp">
+ ${savedBrowsers()}
+ ${live?'<h3>Add by URL</h3>':''}
  <p>${live?'Adds names to local-repos.json on this computer. Nothing is fetched until refresh.':'Preview a private config file for a fresh local installation. This demo cannot connect accounts or fetch repositories.'}</p>
- <label>Repository URLs<textarea id="repoLines" autocomplete="off" spellcheck="false" rows="4" maxlength="7000" placeholder="https://github.com/team/web&#10;https://bitbucket.org/team/api"></textarea></label>
+ <label>Repository URLs<textarea id="repoLines" autocomplete="off" spellcheck="false" rows="4" maxlength="30000" placeholder="https://github.com/team/web&#10;https://bitbucket.org/team/api"></textarea></label>
  <p>One per line. Never paste secrets here.</p>
  <label>New repository tracking<select id="newScope"><option value="brief">Brief only</option><option value="watch">Watch PRs</option><option value="quiet">Quiet</option></select></label>
  <p>Watch PRs includes alerts. Brief only adds activity to Team pulse. Quiet skips detailed requests. Existing choices stay unchanged.</p>
@@ -610,7 +635,8 @@ function wizardPanel(){
   const linked=details.oauth?.[src]?.login
   const status=[saved.length?saved.length+' saved':'',linked?'Signed in':''].filter(Boolean).join(' · ')
   return `<details class="wizardProvider"><summary>${ic(src,22)}${sources[src]}<small>${status||'Add connection'}</small></summary>
-  ${saved.length?`<p>Saved · ${saved.map(r=>esc(r.url.split('/').slice(3).join('/'))).join(', ')}</p>`:''}
+  ${savedBrowsers(src)}
+  ${saved.length?`<p>Saved · ${saved.slice(0,3).map(r=>esc(r.url.split('/').slice(3).join('/'))).join(', ')}${saved.length>3?' and '+(saved.length-3)+' more':''}</p><p>To verify one repository with a saved token, enter its URL below and choose Browse above.</p>`:''}
   ${!info.keychain||info.locked?'<p>Persistent setup needs an unlocked macOS Keychain. Use Connections for session-only access.</p>':`
   <label>${gh?'GitHub profile, organization or repository URL':'Repository or workspace URL'}<input type="url" id="${src}Url" placeholder="https://${gh?'github.com':'bitbucket.org'}/team/repo" maxlength="280" spellcheck="false"></label>
   ${gh?'<p>Use https://github.com/username for your own repositories or https://github.com/owner/repo for one repository.</p>':`<label>Atlassian email<input id="bbEmail" type="email" maxlength="254" placeholder="you@company.com"></label><p>Required for API tokens. Leave blank for workspace or repository access tokens.</p>`}
@@ -627,18 +653,41 @@ function wizardPanel(){
  <p role="status" aria-live="polite" id="wizardStatus"></p></div>`
 }
 function wizardSelection(data){
+ const known=new Set(repos.map((_,i)=>repoKey(i).toLowerCase()))
+ const choices=data.names.map(spec=>{
+  const existing=known.has(spec)
+  return `<label class="providerRemember"><input type="checkbox" value="${esc(spec)}" ${existing?'data-existing="1"':''} ${data.names.length<=2&&!existing?'checked':''}>${ic(spec.slice(0,2),16)} ${esc(spec.slice(3))}${existing?' · already added':''}</label>`
+ }).join('')
  return `<h3>2 · Choose repositories</h3>
- <p>Only checked repositories get the new credentials. Others stay connected. ${data.more?'Showing up to 25 recent repositories per provider. Use an exact URL for others.':''}</p>
- <div class="oauthRows">${data.names.map(spec=>`<label class="providerRemember"><input type="checkbox" value="${esc(spec)}" ${data.names.length<=2?'checked':''}>${ic(spec.slice(0,2),16)} ${esc(spec.slice(3))}</label>`).join('')}</div>
+ <p>Choose up to 100 at once. Only checked repositories receive this connection.</p>
+ <input type="search" id="wizardSearch" aria-label="Search available repositories" placeholder="Search owner or repository">
+ <div class="actionGroup">${action('wizardPick:select','Select new matches','textlink')}${action('wizardPick:clear','Clear matches','textlink')}</div>
+ <small id="wizardCount" role="status"></small>
+ <div class="oauthRows" id="wizardChoices">${choices}</div>
  <h3>3 · Save on this Mac</h3><p>Both options store credentials in your login Keychain. Reopen Branchview after restarting your Mac.</p>
  <div class="wizardActions">${action('wizard:save','Save permanently','primary')}${action('wizard:command','Generate terminal command','outline')}${action('wizard:back','Start over','textlink')}</div>`
 }
-async function wizardAction(op){
+function updateWizardChoices(op){
+ const filter=$('#wizardSearch').value.trim().toLowerCase()
+ const inputs=$$('#wizardChoices input')
+ let selected=inputs.filter(i=>i.checked).length,shown=0
+ for(const input of inputs){
+  const visible=input.value.toLowerCase().includes(filter)
+  input.closest('label').hidden=!visible
+  if(!visible)continue
+  shown++
+  if(op==='clear'&&input.checked){input.checked=false;selected--}
+  if(op==='select'&&!input.checked&&!input.dataset.existing&&selected<100){input.checked=true;selected++}
+ }
+ $('#wizardCount').textContent=shown+' of '+inputs.length+' shown · '+selected+' of 100 selected'
+}
+async function wizardAction(op,reuse){
  const box=$('#wizardBox'),step=$('#wizardStep'),msg=$('#wizardStatus')
  if(!box||box.dataset.busy)return
  const current=()=>box.isConnected&&panel.open
  const body={op,key:box.dataset.key,revision:catalogRevision}
- if(op==='verify'){
+ if(reuse)body.providers=reuse
+ else if(op==='verify'){
   body.providers={}
   for(const src of ['gh','bb']){
    const url=$('#'+src+'Url')?.value?.trim(),token=$('#'+src+'Token')?.value?.trim()
@@ -653,7 +702,7 @@ async function wizardAction(op){
  if(op==='back')body.op='cancel'
  if(op==='save'||op==='command'){
   body.names=Array.from(step.querySelectorAll('input:checked'),el=>el.value)
-  if(!body.names.length||body.names.length>25){msg.textContent='Choose 1–25 repositories.';return}
+  if(!body.names.length||body.names.length>100){msg.textContent='Choose 1–100 repositories.';return}
  }
  box.dataset.busy='1'
  if(op!=='status')msg.textContent=op==='verify'?'Checking access…':'Working…'
@@ -668,6 +717,9 @@ async function wizardAction(op){
   if(op==='verify'){
    box.dataset.key=data.key
    step.innerHTML=wizardSelection(data)
+   $('#wizardSearch').oninput=()=>updateWizardChoices()
+   $('#wizardChoices').onchange=()=>updateWizardChoices()
+   updateWizardChoices()
    panel.scrollTop=0
    return
   }

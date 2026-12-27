@@ -15,5 +15,6 @@ signals/
 .branchview-settings-import/
 
 chatgpt-private.json
+claude-private.json
 
 node_modules/

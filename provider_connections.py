@@ -1,6 +1,7 @@
 """GitHub and Bitbucket Cloud credentials scoped to verified repositories."""
 import re
 from urllib.error import HTTPError
+from urllib.parse import urlsplit
 
 from workspace import REPO
 
@@ -40,7 +41,7 @@ def verify_github(payload, request):
         raise ConnectionIssue('Could not verify GitHub access. Check your network and try again.') from None
 
 
-def verify(payload, request):
+def verify(payload, request, *, all_pages=False):
     url, token = payload.get('url'), payload.get('token')
     match = URL.fullmatch(url.strip()) if isinstance(url, str) and len(url) <= 280 else None
     if not match:
@@ -60,14 +61,31 @@ def verify(payload, request):
             if not isinstance(data.get('values'), list):
                 raise ValueError()
             return [name], token, False
-        data = request(BASE + workspace + '?pagelen=25&sort=-updated_on&fields=next,values.full_name', headers)
-        names = [item['full_name'].lower() for item in data['values']]
+        size = 100 if all_pages else 25
+        path = BASE + workspace
+        page = path + f'?pagelen={size}&sort=-updated_on&fields=next,values.full_name'
+        names, seen = {}, set()
+        while page:
+            if page in seen or len(seen)>=1000:
+                raise ConnectionIssue('Bitbucket pagination did not finish. Try a repository URL.')
+            seen.add(page)
+            data = request(page, headers)
+            batch = [item['full_name'].lower() for item in data['values']]
+            if len(batch)>size or any(not n.startswith(workspace + '/') or not REPO.fullmatch('bb:' + n)
+                                       or len(n)>253 for n in batch):
+                raise ValueError()
+            names.update(dict.fromkeys(batch))
+            page = data.get('next')
+            if not page or not all_pages:
+                break
+            # Never forward the workspace token to another host or API route.
+            parsed = urlsplit(page)
+            if (parsed.scheme!='https' or parsed.netloc!='api.bitbucket.org' or parsed.fragment
+                    or parsed.path.rstrip('/')!=urlsplit(path).path):
+                raise ValueError()
         if not names:
             raise ConnectionIssue('No visible repositories. Check the workspace or use a repository URL.')
-        if len(names) > 25 or any(not n.startswith(workspace + '/') or not REPO.fullmatch('bb:' + n)
-                                  or len(n) > 253 for n in names):
-            raise ValueError()
-        return names, token, bool(data.get('next'))
+        return list(names), token, bool(page)
     except HTTPError as exc:
         raise ConnectionIssue({
             401: 'Bitbucket rejected the token. Check whether it has expired.',
@@ -102,9 +120,19 @@ class Connections:
                 self.locked = True
 
     def public(self):
-        return dict(keychain=bool(self.store), locked=self.locked,
-                    urls=[dict(url=url, remembered=row['remember'], **({'apiToken':True} if row.get('email') else {}))
-                          for url, row in self.records.items()])
+        urls, seen = [], set()
+        for url,row in self.records.items():
+            item = dict(url=url,remembered=row['remember'])
+            if row.get('email'):
+                item['apiToken'] = True
+            if row['remember'] and not self.locked and row['names']:
+                owner = row['names'][0].split('/')[0].lower()
+                identity = (owner,row['token'],row.get('email',''))
+                if identity not in seen:
+                    item['browse'] = owner
+                    seen.add(identity)
+            urls.append(item)
+        return dict(keychain=bool(self.store),locked=self.locked,urls=urls)
 
     def tokens(self):
         return {name: row['token'] for row in self.records.values() for name in row['names']}

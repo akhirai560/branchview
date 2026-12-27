@@ -103,6 +103,8 @@ def safe_error(exc):
 
 
 def contains_credential(text):
+    if 'sk-ant-' in text:
+        return True
     for field in ('BV_AI_KEY','BV_GITHUB_TOKEN','BV_BITBUCKET_TOKEN'):
         value=os.environ.get(field)
         if value and (text==value or len(value)>=8 and value in text):
@@ -313,9 +315,10 @@ def parse_object(text):
     return obj
 
 
-def call(provider,url,model,payload,system,max_tokens,request):
+def call(provider,url,model,payload,system,max_tokens,request,*,key=None):
     try:
-        key=os.environ.get('BV_AI_KEY')
+        if key is None:
+            key=os.environ.get('BV_AI_KEY')
         if not settings(provider,url,model,key)['ready']:
             raise GatewayError('config')
         headers,body=request_parts(provider,model,key,payload,system,max_tokens)

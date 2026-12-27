@@ -566,6 +566,7 @@ function scheduleNext(){
 }
 function panelContent(type,a){
  if(type==='insight')return [a==='map'?'Smart map':'Daily briefing','<div class="pad">'+insightPanel(a)+'</div>']
+ if(type==='setup'&&a==='claude')return [details.claude?.ready?'Manage Claude':'Connect Claude',claudePanel()]
  if(type==='ask')return ['Ask AI',askPanel()]
  if(type==='listSettings')return ['Manage lists',listsPanel()]
  if(type==='portability')return ['Browser preferences',portabilityPanel()]

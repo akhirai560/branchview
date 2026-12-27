@@ -20,6 +20,21 @@ def authorization(token, email=''):
     return 'Bearer ' + token
 
 
+def saved_fields(src, fields, connection):
+    # Resolve the reference on the host. Credentials stay within their original owner.
+    if not isinstance(fields,dict) or 'savedUrl' not in fields:
+        return fields
+    url = fields.get('savedUrl')
+    row = connection.records.get(url) if isinstance(url,str) else None
+    if not row or not row.get('remember') or not row['names'] or set(fields)-{'savedUrl','url'}:
+        raise ConnectionIssue('Saved connection unavailable. Reopen setup and choose a connection.')
+    owner = SITES[src]+row['names'][0].split('/')[0].lower()
+    target = fields.get('url') or owner
+    if not isinstance(target,str) or not (target.lower().rstrip('/')==owner or target.lower().startswith(owner+'/')):
+        raise ConnectionIssue('Use a URL belonging to this saved owner or workspace.')
+    return dict(url=target,token=row['token'],email=row.get('email',''))
+
+
 def discover(src, fields, read):
     if not isinstance(fields, dict):
         raise ConnectionIssue('Enter a URL and token.')
@@ -40,14 +55,26 @@ def discover(src, fields, read):
                 endpoint = 'user/repos?affiliation=owner&'
             else:
                 endpoint = 'orgs/'+owner+'/repos?'
-            rows = read('https://api.github.com/'+endpoint+'sort=updated&per_page=25',headers)
-            if rows == []:
+            found = {}
+            for page in range(1,1001):
+                rows = read('https://api.github.com/'+endpoint+f'sort=updated&per_page=100&page={page}',headers)
+                if not isinstance(rows,list) or len(rows)>100:
+                    raise ValueError()
+                batch = [r['full_name'].lower() for r in rows]
+                if any(not n.startswith(owner+'/') or len(n)>253 or not REPO.fullmatch('gh:'+n) for n in batch):
+                    raise ValueError()
+                before = len(found)
+                found.update(dict.fromkeys(batch))
+                if len(rows)<100:
+                    break
+                if len(found)==before:
+                    raise ValueError()
+            else:
+                raise ConnectionIssue('GitHub pagination did not finish. Try a repository URL.')
+            names = list(found)
+            if not names:
                 raise ConnectionIssue('No repositories visible. Check the token’s repository selection or paste an exact repository URL.')
-            names = [r['full_name'].lower() for r in rows]
-            if not 1 <= len(names) <= 25 or any(not n.startswith(owner+'/') or
-                    len(n)>253 or not REPO.fullmatch('gh:'+n) for n in names):
-                raise ValueError()
-            more = len(names)==25
+            more = False
         except HTTPError as exc:
             raise ConnectionIssue({
                 401:'GitHub rejected this token. Paste a valid, unexpired personal access token.',
@@ -60,7 +87,7 @@ def discover(src, fields, read):
     elif src == 'gh':
         names, _, more = verify_github(fields,read)
     else:
-        names, _, more = verify(fields,lambda path,_: read(path,headers))
+        names, _, more = verify(fields,lambda path,_: read(path,headers),all_pages=True)
     return dict(names=names,token=token,email=email,more=more)
 
 
@@ -95,9 +122,9 @@ class Wizard:
 
     def select(self, row, names):
         offered = {src+':'+n for src,p in row['providers'].items() for n in p['names']}
-        if not isinstance(names,list) or not 1<=len(names)<=25 or any(
+        if not isinstance(names,list) or not 1<=len(names)<=100 or any(
                 not isinstance(n,str) or n not in offered for n in names):
-            raise ConnectionIssue('Select 1–25 repositories from the verified list.')
+            raise ConnectionIssue('Select 1–100 repositories from the verified list.')
         row['names'] = list(dict.fromkeys(names))
 
     def command(self, row, launcher, host):
