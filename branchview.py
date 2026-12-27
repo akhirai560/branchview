@@ -4,6 +4,7 @@ import setup_wizard
 import provider_oauth
 import ai_gateway
 import plan_access
+import claude_access
 import phone_access
 import chatgpt_oauth
 import briefing
@@ -79,6 +80,7 @@ def request(url, headers, body=None):
         return json.loads(raw)
 
 
+CLAUDE=claude_access.Claude(HOME,lambda *args:request(*args))
 PROVIDERS={'gh':('GitHub','api.github.com'),'bb':('Bitbucket','api.bitbucket.org')}
 PAUSE_LOCK=Lock()
 PAUSED={}
@@ -422,6 +424,7 @@ def catalog(config,local=True):
                 details[src]=True
                 if details['oauth'][src]['selected']:
                     details['githubPersonal' if src=='gh' else 'bitbucketPersonal']=True
+        details['claude']=CLAUDE.status()
         details['bitbucket']=BB_CONNECTIONS.public()
         details['github']=GH_CONNECTIONS.public()
     return dict(host=HOST_INSTANCE,revision=catalog_id(specs),connections=details,aiSettings=ai,eligible=eligible,prOnly=config.get('pr_only') is True,
@@ -842,10 +845,14 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(payload,dict):
                 return self.send_error(400)
             account_actions={'/ai/account':CHATGPT.status,'/ai/login':CHATGPT.start,'/ai/logout':CHATGPT.logout}
-            plan=path in ('/ai/preview','/ai/run') and payload.get('provider')=='chatgpt'
-            if plan or path in account_actions or path in ('/ai/ask','/ai/insights','/ai/schedule'):
+            provider=payload.get('provider')
+            account=CLAUDE if provider=='claude' else CHATGPT
+            plan=path in ('/ai/preview','/ai/run') and provider in ('chatgpt','claude')
+            if plan or path in account_actions or path in ('/ai/ask','/ai/insights','/ai/schedule','/ai/claude'):
                 if self.headers.get('Origin')!='http://'+HOST:
                     return self.send_error(403)
+            if path=='/ai/claude':
+                return self.respond(CLAUDE.configure(payload))
             if path in account_actions:
                 if payload:
                     return self.send_error(400)
@@ -853,7 +860,7 @@ class Handler(BaseHTTPRequestHandler):
             if path=='/ai/schedule':
                 if payload.get('enabled') and payload.get('provider')=='chatgpt' and CHATGPT.status()['state']!='connected':
                     raise insights.Error('Connect ChatGPT in Ask AI before enabling this schedule.')
-                return self.respond(insights.schedule(HOME/'standups.json',payload,dt.datetime.now().astimezone()))
+                return self.respond(insights.schedule(HOME/'standups.json',payload,dt.datetime.now().astimezone(),CLAUDE))
             if path=='/ai/insights':
                 kind=payload.get('kind')
                 rows=payload.get('rows')
@@ -883,10 +890,10 @@ class Handler(BaseHTTPRequestHandler):
                 mode=scope['mode'] if scope else None
                 tasks=insight_board()['tasks'] if mode=='mine' or (not mode and kind=='standup') else []
                 context=insights.prepare(kind,matches,tasks,int(time.time()*1000),mode)
-                return self.respond(insights.generate(kind,context,payload.get('provider'),CHATGPT,request,
+                return self.respond(insights.generate(kind,context,provider,account,request,
                                                       payload.get('signature'),direct=payload.get('generate') is True))
             if path=='/ai/ask':
-                return self.respond(plan_access.ask(payload,CHATGPT,request))
+                return self.respond(plan_access.ask(payload,account,request))
             if plan:
                 payload.pop('provider')
             elif not briefing.settings()['grouping']['ready']:
@@ -904,13 +911,13 @@ class Handler(BaseHTTPRequestHandler):
                             and prior['host']==HOST_INSTANCE and prior['revision']==catalog_id(config['repositories']))
             if not current():
                 return self.respond(dict(error='Refresh the repository list before analysis.'),code=409)
-            generation=CHATGPT.generation if plan else ''
-            batch=briefing.prepare(payload,prior,selected,config,CHATGPT.profile() if plan else None,generation)
+            generation=account.generation if plan else ''
+            batch=briefing.prepare(payload,prior,selected,config,account.profile() if plan else None,generation)
             if path=='/ai/preview':
                 result=dict(**briefing.preview(batch),usage=ai_gateway.WINDOW.status())
             else:
                 result=briefing.run(batch,payload,request,current,
-                    (lambda text:CHATGPT.complete(briefing.SYSTEM,text,generation)) if plan else None)
+                    (lambda text:account.complete(briefing.SYSTEM,text,generation)) if plan else None)
             if not current():
                 raise LookupError()
             return self.respond(result)
@@ -942,7 +949,7 @@ class Handler(BaseHTTPRequestHandler):
         global config
         if self.server.authority!=HOST or self.headers.get('Origin')!='http://'+HOST:
             return self.send_error(403)
-        if not 0<n<=10000:
+        if not 0<n<=32768:
             return self.send_error(413)
         try:
             payload=json.loads(self.rfile.read(n))
@@ -1000,7 +1007,7 @@ class Handler(BaseHTTPRequestHandler):
         origin=self.headers.get('Origin')
         if self.server.authority!=HOST or (origin is not None if cli else origin!='http://'+HOST):
             return self.send_error(403)
-        if not 0<n<=16000:
+        if not 0<n<=32768:
             return self.send_error(413)
         try:
             data=json.loads(self.rfile.read(n))
@@ -1015,6 +1022,7 @@ class Handler(BaseHTTPRequestHandler):
                 for src,values in inputs.items():
                     if not connections[src].store or connections[src].locked:
                         raise provider_connections.ConnectionIssue('Unlock macOS Keychain and restart Branchview.')
+                    values=setup_wizard.saved_fields(src,values,connections[src])
                     fields[src]=setup_wizard.discover(src,values,request)
                 return self.respond(WIZARD.stage(fields,data['revision'],versions))
             if op not in ('save','command','status','cancel') and not cli:
@@ -1060,7 +1068,7 @@ class Handler(BaseHTTPRequestHandler):
         global config
         if not self.permitted():
             return
-        if self.path not in ('/phone','/setup','/setup/import','/oauth','/github/connect','/github/disconnect','/bitbucket/connect','/bitbucket/disconnect','/backup','/board','/avatar','/repositories','/ai/test','/ai/preview','/ai/run','/ai/account','/ai/login','/ai/logout','/ai/ask','/ai/insights','/ai/schedule') or self.headers.get('X-Branchview')!='1':
+        if self.path not in ('/phone','/setup','/setup/import','/oauth','/github/connect','/github/disconnect','/bitbucket/connect','/bitbucket/disconnect','/backup','/board','/avatar','/repositories','/ai/test','/ai/preview','/ai/run','/ai/account','/ai/login','/ai/logout','/ai/ask','/ai/insights','/ai/schedule','/ai/claude') or self.headers.get('X-Branchview')!='1':
             return self.send_error(403)
         if not self.headers.get('X-Branchview-Host'):
             return self.respond(dict(error='Reload this tab after updating Branchview.'),code=412)
@@ -1155,7 +1163,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/repositories':
             if self.server.authority!=HOST:
                 return self.send_error(403)
-            if not 0<n<=16384:
+            if not 0<n<=32768:
                 return self.send_error(413)
             try:
                 payload=json.loads(self.rfile.read(n))
@@ -1560,7 +1568,7 @@ if __name__=='__main__':
         print('Branchview is at http://'+HOST+'/. Stop with Ctrl+C.',flush=True)
         if not args.no_browser:
             Thread(target=open_dashboard,daemon=True).start()
-        Thread(target=insights.worker,args=(HOME/'standups.json',insight_board,CHATGPT,request,scheduled_activity),daemon=True).start()
+        Thread(target=insights.worker,args=(HOME/'standups.json',insight_board,CHATGPT,request,scheduled_activity,CLAUDE),daemon=True).start()
         try:
             server.serve_forever()
         except KeyboardInterrupt:

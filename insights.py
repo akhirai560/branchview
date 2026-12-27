@@ -134,7 +134,7 @@ def generate(kind, data, provider, account, request, signature=None, direct=Fals
         if not briefing.settings()['grouping']['ready']:
             raise Error('Configure an API model in Connections first.')
         target = [os.getenv(k) for k in ('BV_AI','BV_AI_URL','BV_AI_MODEL')]
-    elif provider=='chatgpt':
+    elif provider in ('chatgpt','claude'):
         target = account.generation
     else:
         raise Error('Choose a provider.')
@@ -147,7 +147,7 @@ def generate(kind, data, provider, account, request, signature=None, direct=Fals
         raise BlockingIOError()
     try:
         system = RULES + PROMPTS[kind]
-        if provider=='chatgpt':
+        if provider in ('chatgpt','claude'):
             result = ai_gateway.parse_object(account.complete(system,body,target))
         else:
             result = ai_gateway.call(*target,body,system,6144,request)
@@ -168,7 +168,7 @@ def api_destination():
     return hashlib.sha256(json.dumps([os.getenv(k) for k in ('BV_AI','BV_AI_URL','BV_AI_MODEL')]).encode()).hexdigest()
 
 
-def schedule(path, payload, now):
+def schedule(path, payload, now, claude=None):
     with LOCK:
         state = load(path)
         if payload:
@@ -178,10 +178,12 @@ def schedule(path, payload, now):
             if (set(payload)-{'scope'}!={'enabled','days','time','provider'} or type(payload['enabled']) is not bool
                     or not isinstance(days,list) or not days or any(type(d) is not int or d not in range(7) for d in days)
                     or not isinstance(payload['time'],str) or not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d',payload['time'])
-                    or payload['provider'] not in ('local','chatgpt','api')):
+                    or payload['provider'] not in ('local','chatgpt','api','claude')):
                 raise Error('Choose a valid time, provider and at least one day.')
             if payload['enabled'] and payload['provider']=='api':
                 state['destination'] = api_destination()
+            if payload['enabled'] and payload['provider']=='claude':
+                state['destination'] = claude.generation
             state.update(payload)
             state['saved'] = now.isoformat()
             state.pop('running',None)
@@ -190,7 +192,7 @@ def schedule(path, payload, now):
         return dict(state,zone=now.tzname())
 
 
-def tick(path, now, board, account, request, activity=None):
+def tick(path, now, board, account, request, activity=None, claude=None):
     today = now.date().isoformat()
     with LOCK:
         state = load(path)
@@ -221,6 +223,10 @@ def tick(path, now, board, account, request, activity=None):
         else:
             if provider=='api' and state.get('destination') != api_destination():
                 raise Error('API settings changed. Review and save the schedule again.')
+            if provider=='claude':
+                if not claude or state.get('destination') != claude.generation:
+                    raise Error('Claude connection changed. Review and save the schedule again.')
+                account = claude
             args = ('standup',data,provider,account,request)
             draft = generate(*args,direct=True)['text']
         state.update(draft=draft,generated=now.isoformat(),error='')
@@ -235,7 +241,7 @@ def tick(path, now, board, account, request, activity=None):
             write_private(path,state)
 
 
-def worker(path, board, account, request, activity=None):
+def worker(path, board, account, request, activity=None, claude=None):
     first = True
     while True:
         try:
@@ -247,7 +253,7 @@ def worker(path, board, account, request, activity=None):
                         write_private(path,state)
             first = False
             if path.exists():
-                tick(path,dt.datetime.now().astimezone(),board,account,request,activity)
+                tick(path,dt.datetime.now().astimezone(),board,account,request,activity,claude)
         except Exception:
             print('Could not run standup schedule. Check workspace storage.',flush=True)
         time.sleep(30)

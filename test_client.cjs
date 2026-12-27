@@ -850,3 +850,28 @@ test('Briefings reject late replies after filtering and clear obsolete empty not
  assert.match(run('dailyBrief()'),/No matching activity/)
  assert.doesNotMatch(run("mapHidden.clear();dailyBrief()"),/No matching activity/)
 })
+
+test('Claude setup is host only and has a separate chat and draft provider',()=>{
+ const run=client()
+ run("simulate(2);canAdd=true;details.claude={ready:false}")
+ assert.match(run('connections()+askPanel()'),/Connect Claude/)
+ assert.match(run('claudePanel()'),/type="password"/)
+ assert.doesNotMatch(run('modelOptions()'),/Claude API/)
+ run("details.claude={ready:true,model:'claude-test'};askProvider='claude';askChats.chatgpt.draft='private'")
+ assert.match(run('askPanel()'),/value="claude" selected/)
+ assert.equal(run('askChats.claude.draft'),'')
+ assert.match(run('dailyBrief()'),/Claude API/)
+ assert.doesNotMatch(run('canAdd=false;connections()+claudePanel()'),/claudeKey|setup:claude/)
+})
+
+test('Add repositories offers a saved owner and searchable choices beyond 25',()=>{
+ const run=client()
+ run("simulate(1);canAdd=true;details={github:{keychain:true,urls:[{url:'https://github.com/acme/app',remembered:true,browse:'acme'}]}}")
+ for(const expr of ['wizardPanel()','addReposPanel()','providerPanel("gh")']){
+  assert.match(run(expr),/browseSaved:gh:0/)
+ }
+ const choices=run("wizardSelection({names:Array.from({length:122},(_,i)=>'gh:acme/app'+i)})")
+ assert.match(choices,/acme\/app121/)
+ assert.match(choices,/Search available repositories/)
+ assert.doesNotMatch(run('canAdd=false;addReposPanel()'),/browseSaved/)
+})

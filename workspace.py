@@ -137,8 +137,8 @@ def append_names(path,settings,payload):
     if payload['revision']!=catalog_id(settings['repositories']):
         raise FileExistsError('Refresh catalog')
     names=payload['repositories']
-    if not isinstance(names,list) or not 1<=len(names)<=25:
-        raise ValueError('Choose 1 to 25 repos')
+    if not isinstance(names,list) or not 1<=len(names)<=100:
+        raise ValueError('Choose 1 to 100 repos')
     if any(not isinstance(n,str) or len(n)>256 or not REPO.fullmatch(n) for n in names):
         raise ValueError('Invalid provider or name')
     existing=local_names(path)

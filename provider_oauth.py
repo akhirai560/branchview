@@ -203,9 +203,9 @@ class Account:
         return dict(names=names,more=more)
 
     def validate_selection(self,names):
-        if (not isinstance(names,list) or not 1<=len(names)<=25
+        if (not isinstance(names,list) or not 1<=len(names)<=50
                 or not all(isinstance(n,str) and n in self.offered for n in names)):
-            raise OAuthError('Select 1–25 repositories from the list.')
+            raise OAuthError('Select 1–50 repositories from the list.')
     def select(self,names):
         self.validate_selection(names)
         self.save(dict(self.data,names=sorted(set(self.data['names']).union(names))))

@@ -181,8 +181,8 @@ function smartMapTools(a){
  return {button,info:'<details class="mapDeps"><summary>AI feature names · '+smartResult.edges.length+' suggested '+(smartResult.edges.length===1?'dependency':'dependencies')+'</summary>'+(edges||'No explicit dependencies found in the selected titles.')+'</details>'}
 }
 function modelOptions(selected){
- return [['local','Local draft'],['chatgpt','ChatGPT plan'],['api','Configured API']].filter(([id])=>
-  (selected||id!=='local')&&(id!=='api'||aiSettingsState.grouping?.ready||selected==='api')
+ return [['local','Local draft'],['chatgpt','ChatGPT plan'],['claude','Claude API'],['api','Configured API']].filter(([id])=>
+  (id!=='claude'||details.claude?.ready||selected==='claude')&&(selected||id!=='local')&&(id!=='api'||aiSettingsState.grouping?.ready||selected==='api')
  ).map(([id,name])=>'<option value="'+id+'" '+(selected===id?'selected':'')+'>'+name+'</option>').join('')
 }
 function providerPicker(kind){
@@ -202,7 +202,7 @@ function insightPanel(kind){
  }[kind]
  return '<div class="insightForm"><p>'+description+' Only AI-eligible activity is included, up to 100 events. Hidden people and repos are excluded from activity.</p>'+
  '<label>Provider'+providerPicker(kind)+'</label><div class="actionGroup" id="'+kind+'Actions">'+
- generationButtons(kind)+action('ask','Connect ChatGPT','textlink')+'</div><div id="insightNotice-'+kind+'" aria-live="polite"></div></div>'
+ generationButtons(kind)+(details.claude?.ready?'':action('setup:claude','Connect Claude','textlink'))+action('ask','Connect ChatGPT','textlink')+'</div><div id="insightNotice-'+kind+'" aria-live="polite"></div></div>'
 }
 function standupTools(){
  if(!insightsEnabled())return ''

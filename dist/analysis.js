@@ -1,5 +1,5 @@
 'use strict'
-const providers={chatgpt:'ChatGPT',openai:'OpenAI Chat Completions',responses:'OpenAI Responses',anthropic:'Anthropic Messages',azure:'Azure OpenAI v1',ollama:'Ollama'}
+const providers={claude:'Claude',chatgpt:'ChatGPT',openai:'OpenAI Chat Completions',responses:'OpenAI Responses',anthropic:'Anthropic Messages',azure:'Azure OpenAI v1',ollama:'Ollama'}
 const formats={
  openai:['https://gateway.example.invalid/v1/chat/completions','approved-model'],
  responses:['https://gateway.example.invalid/v1/responses','approved-model'],
@@ -57,7 +57,7 @@ function aiSettings(){
  ${m.ready&&canAdd?'<p>Test with one fictional PR. The model receives only sample text. This may count towards your API usage.</p>'+action('testAI',ic('plug',16)+'Test connection','outline')+'<p class="'+style+'" role="status" id="testStatus">'+esc(result)+'</p>':''}
  ${m.ready&&auto?'<p>Automatic analysis is enabled for approved repositories. Refreshes, including scheduled ones on this host, can send activity to the endpoint.</p>':''}
  ${m.ready&&autoBlocked?'<p class="bad">Automatic analysis needs an explicit ai_repositories list in config.json. Refresh will use local grouping.</p>':''}
- ${live&&canAdd?'<h3>ChatGPT plan</h3><p>Sign in from your browser to ask questions or group selected PRs. You choose when to send each request.</p>'+action('ask',ic('sparkle',16)+'Open Ask AI','outline'):''}
+ ${live&&canAdd?'<h3>Claude</h3>'+action('setup:claude',details.claude?.ready?'Manage Claude':'Connect Claude','outline')+'<h3>ChatGPT plan</h3><p>Sign in from your browser to ask questions or group selected PRs. You choose when to send each request.</p>'+action('ask',ic('sparkle',16)+'Open Ask AI','outline'):''}
  <h3>Configure a separate API</h3>
  <p>On the computer running Branchview, stop the app and enter this command from its folder. Choose a provider and model. The terminal hides your API key and keeps it in memory until you stop the app.</p>
  <label>Terminal command<input id="guidedSetup" class="monospace" readonly value="python3 branchview.py --connect-ai"></label>
@@ -286,7 +286,7 @@ function reviewAI(){
  const allowed=live&&m.ready&&canAdd&&!isStale()&&!staleHost&&!refreshFailed
  const summary=`<b>${label(count,'PR')} selected</b><p>Titles, status and numbered repository aliases. No author fields, credentials or board notes are attached. Check the text for confidential details.</p>`
  const plan=live&&canAdd&&!isStale()&&!staleHost&&!refreshFailed?
-  '<div class="tags">'+action('previewPlan',ic('eye',16)+'Preview with ChatGPT','outline')+action('ask','Connect or manage ChatGPT','textlink')+'</div><p>Review the selected PRs before using your ChatGPT plan.</p>':''
+  '<div class="tags">'+action('previewPlan',ic('eye',16)+'Preview with ChatGPT','outline')+(details.claude?.ready?action('previewClaude','Preview with Claude','outline'):action('setup:claude','Connect Claude','textlink'))+action('ask','Manage ChatGPT','textlink')+'</div><p>Review the selected PRs before sending them.</p>':''
  const box=allowed?`<div class="endpoint"><b>${esc(providers[m.provider])}</b><small>${esc(m.host)} · ${esc(m.model)}</small></div>
  <label class="lean"><input type="checkbox" data-extra="branch" ${analysis.fields.includes('branch')?'checked':''}>Include branches</label>
  ${aiSettingsState.descriptions?'<label class="lean"><input type="checkbox" data-extra="description" '+(analysis.fields.includes('description')?'checked':'')+'>Include up to 400 description characters</label>':''}
@@ -500,7 +500,7 @@ function apiPreview(){
  <p>${esc(usageText(preview.usage))}</p>
  <details><summary>Model instructions</summary><p>${esc(preview.system)}</p></details>
  <label>Exact PR data<textarea class="monospace" readonly rows="12">${esc(preview.body)}</textarea></label>
- <div class="tags">${available?action('sendAI',ic('sparkle',16)+(preview.cached?'Use cached result':m.provider==='chatgpt'?'Send to ChatGPT':'Send to model'),'primary'):action('setup:ai','View AI settings','outline')}${action('back','Cancel','outline')}</div>
+ <div class="tags">${available?action('sendAI',ic('sparkle',16)+(preview.cached?'Use cached result':m.provider==='chatgpt'?'Send to ChatGPT':m.provider==='claude'?'Send to Claude':'Send to model'),'primary'):action('setup:ai','View AI settings','outline')}${action('back','Cancel','outline')}</div>
  <p role="status" id="analysisStatus"></p></div>`
 }
 async function useModel(btn,send,plan=false){
@@ -510,7 +510,8 @@ async function useModel(btn,send,plan=false){
   request.signature=analysis.apiPreview.signature
   request.cachedOnly=analysis.apiPreview.cached
  }
- if(plan||send&&analysis.apiPreview.profile?.provider==='chatgpt')request.provider='chatgpt'
+ const destination=send?analysis.apiPreview.profile?.provider:plan
+ if(['chatgpt','claude'].includes(destination))request.provider=destination
  const owner=analysis,status=$('#analysisStatus')
  btn.disabled=true;analysisBusy=true
  status.textContent=send?'Waiting for the model…':'Preparing a local preview…'
@@ -549,7 +550,8 @@ function analysisAction(op,a,b,btn){
   case 'splitPR':separatePR(+a,+b);break
   case 'applyAI':applyGrouping();break
   case 'undoAI':undoGrouping();break
-  case 'previewPlan':useModel(btn,false,true);break
+  case 'previewPlan':useModel(btn,false,'chatgpt');break
+  case 'previewClaude':useModel(btn,false,'claude');break
   case 'previewAPI':case 'sendAI':useModel(btn,op==='sendAI');break
   default:return false
  }

@@ -657,6 +657,7 @@ function searchItems(q){
 }
 panel.onsubmit=e=>{
  e.preventDefault()
+ if(e.target.id==='claudeForm'){saveClaude();return}
  if(e.target.id==='newList'){arrangeList('new');return}
  if(e.target.id==='manualForm'){manualGrouping();return}
  if(e.target.id==='wizardForm'){wizardAction('verify');return}
@@ -708,6 +709,15 @@ document.onclick=e=>{
  menu.hidden=true
  if(handleBoardAction(op,a,b,btn))return
  if(op==='phone'){phoneAction(a);return}
+ if(op==='browseSaved'){
+  const row=details[providerName(a)]?.urls?.[+b]
+  if(!row?.browse)return
+  const url=$('#'+a+'Url')?.value.trim()
+  if(!$('#wizardBox'))show('wizard')
+  wizardAction('verify',{[a]:{savedUrl:row.url,url:url||''}})
+  return
+ }
+ if(op==='wizardPick'){updateWizardChoices(a);return}
  if(op==='wizard'){if(!a||a==='again')show('wizard',!!a);else wizardAction(a);return}
  if(op==='oauth'){oauthAction(a,btn);return}
  if(op==='providerChange'||op==='providerDisconnect'){manageProvider(op,a,btn);return}
@@ -873,8 +883,8 @@ async function start(){
   }catch{$('main').innerHTML=empty('Could not open your board. Check the server and local settings. ')+action('reload','Try again','outline');return}
  }else{setupSample();upgradeReadMarkers();restoreNames()}
  render();updateSaveState();scheduleNext()
- if(live&&canAdd&&['#setup','#ask','#phone'].includes(window.location?.hash)){
-  const target=window.location.hash==='#phone'?'setup:phone':window.location.hash==='#ask'?'ask':'wizard'
+ if(live&&canAdd&&['#setup','#ask','#phone','#claude'].includes(window.location?.hash)){
+  const target=window.location.hash==='#claude'?'setup:claude':window.location.hash==='#phone'?'setup:phone':window.location.hash==='#ask'?'ask':'wizard'
   window.history.replaceState(null,'',window.location.pathname+window.location.search)
   show(target)
  }

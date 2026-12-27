@@ -29,9 +29,9 @@ Development uses port 18765 and a separate workspace at `~/.branchview-dev`. Set
 On the Mac hosting Branchview, open **Connections → Setup wizard**. The wizard works with one or both providers. Existing credentials are never prefilled.
 
 1. Open **Bitbucket** and enter a workspace or repository URL, such as `https://bitbucket.org/team`. For an Atlassian API token, include the Atlassian email. Leave email blank for a workspace or repository access token. For **GitHub**, enter your personal profile (`https://github.com/username`), an organization (`https://github.com/team`) or one repository (`https://github.com/team/project`). Use a personal access token from the same account as the profile. See [where to create tokens](#where-to-create-tokens).
-2. Choose **Test connections and continue**. The server checks the URL and fetches a repository list, or checks pull request access for an exact repository. Select 1–25 repositories. For a repository missing from the first 25 recent results, rerun with its exact URL. Build permissions are checked when loading activity.
+2. Choose **Test connections and continue**. The server checks the URL and fetches a repository list, or checks pull request access for an exact repository. The wizard reads all available pages for that profile, organization or workspace. Search and select up to 100 repositories per save. **Select new matches** skips repositories already added. Build permissions are checked when loading activity.
 3. Choose **Save permanently** to save immediately, or **Generate terminal command** to copy an equivalent command into Terminal on the same Mac. Keep the server running. The generated command uses the full launcher path and a one-time code. It contains no provider token. Keep it private. The code expires five minutes after verification and stops working after use, cancellation or a server restart.
-4. Choose **Add another connection** whenever you want. If Bitbucket is already saved, fill out only GitHub. Only checked repositories receive new credentials. Repeating the same selection updates those credentials without duplicating repositories. Existing tasks and other connections stay in place. Manage hidden repositories and the 100 active tracking slots under **Repositories**.
+4. Later, open **Connections → Add repositories → Browse** and choose your saved owner or workspace. Branchview uses the stored credentials on the host. If the key is limited to specific repositories, grant access at the provider first. Choose **Add another connection** for a different account. If Bitbucket is already saved, fill out only GitHub. Only checked repositories receive new credentials. Repeating the same selection updates those credentials without duplicating repositories. Existing tasks and other connections stay in place. Manage hidden repositories and the 100 active tracking slots under **Repositories**.
 
 Both choices use the local macOS login Keychain. After a laptop restart, start Branchview again in the same mode with the same macOS user and workspace. Saved connections reload automatically. There is no automatic login launch. Expired or revoked tokens need replacing. Rerun the wizard to replace a token, including the email for a Bitbucket API token. Use **Connections → provider → Use a read-only token → Disconnect** to remove a saved connection. Without an available Keychain, use the session-only provider form.
 
@@ -112,7 +112,7 @@ Open **Connections** at `http://127.0.0.1:8765/` on the host computer. Choose a 
 - **GitHub** — Choose **Continue with GitHub**. Open the approval link, enter the code displayed by Branchview, check the account and permissions, and approve. Branchview uses a shared [device flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps) registration. Public access is the default request. **Include private repositories** requests [repo scope](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps), which includes write access. Use a fine-grained read-only token below if you want to restrict permissions to particular repositories.
 - **Bitbucket Cloud** — Create an [OAuth consumer](https://support.atlassian.com/bitbucket-cloud/docs/use-oauth-on-bitbucket-cloud/) in workspace settings with Account, Repositories, Pull requests and Pipelines read permissions. Set the callback to `http://127.0.0.1:8765/oauth/bitbucket/callback`. Enter the key and secret only in the local dashboard and approve in the same browser. If you cannot create a consumer, use a token below.
 
-Return to Branchview, choose a workspace for Bitbucket, select up to 25 repositories per page and click **Connect and refresh**. This list controls Branchview’s feed requests. Provider permissions can be broader. Existing per-repository tokens take precedence.
+Return to Branchview, choose a workspace for Bitbucket, select up to 50 repositories per page and click **Connect and refresh**. This list controls Branchview’s feed requests. Provider permissions can be broader. Existing per-repository tokens take precedence.
 
 Branchview saves OAuth credentials in the local login Keychain on macOS and uses memory on other systems. It renews expiring credentials when possible. **Disconnect** removes the local sign-in and keeps the repository list. Revoke the grant in provider settings to remove authorization there.
 
@@ -127,7 +127,7 @@ For an Atlassian API token with email, use the [setup wizard](#setup-wizard). Fo
 | **Connect GitHub** | `https://github.com/owner/repo` | Pull requests, Contents and Actions |
 | **Connect Bitbucket** | `https://bitbucket.org/team/repo` or `https://bitbucket.org/team` | Repositories, pull requests and pipelines |
 
-Paste the token in the masked field, leave **Remember connection** checked and click **Connect and refresh**. Bitbucket workspace URLs import up to 25 recent repositories. For public repositories without a token, use **Add repositories**.
+Paste the token in the masked field, leave **Remember connection** checked and click **Connect and refresh**. Saved profile and workspace URLs open the full repository picker. Session-only Bitbucket workspace imports include up to 25 recent repositories. For public repositories without a token, use **Add repositories**.
 
 On macOS, the Python server can save connections in your local login Keychain. No Apple Account is required. Use the same Mac user and workspace after restart. You may need to approve Keychain access after switching builds or Python versions. Choose **Change token** if access expires, or **Disconnect** to forget a credential. If Keychain is unavailable, session-only tokens expire from memory when the server exits. Keep tokens out of chat, terminal commands and repository files.
 
@@ -157,7 +157,7 @@ The [reading list](docs/guide.md#a-daily-routine) keeps articles and HackerTube 
 
 ## Briefings and standups
 
-On the host computer, choose **Team pulse → Generate briefing** for the past 24 hours or **Work map → Smart map** for the selected dates and filters. Briefings default to **Local draft**, which groups activity in your browser. Selecting ChatGPT or a configured API for either feature sends up to 100 eligible events to that provider when you generate. Personal AI briefings may also include recently completed card titles. Smart map suggests feature names and possible dependencies. Choose **Original names** to undo the display change.
+On the host computer, choose **Team pulse → Generate briefing** for the past 24 hours or **Work map → Smart map** for the selected dates and filters. Briefings default to **Local draft**, which groups activity in your browser. Selecting ChatGPT, Claude or a configured API for either feature sends up to 100 eligible events to that provider when you generate. Personal AI briefings may also include recently completed card titles. Smart map suggests feature names and possible dependencies. Choose **Original names** to undo the display change.
 
 Daily briefing and standup default to **My activity**. Each remembers its last scope in this browser. Select **Choose my names** to include additional contributor names. **Team activity** covers tracked repositories. **Custom** filters by people and repositories. Both exclude personal cards.
 
@@ -175,7 +175,13 @@ To group PRs, open **Search → AI brief → Select PRs**, review your selection
 
 For a source installation, install the optional sign-in dependencies with `python3 -m pip install -r requirements-chatgpt.txt` in the environment running Branchview. On macOS, credentials stay in the login Keychain. On other POSIX systems the server uses an owner-only file in the private data directory. Keep that directory private and outside version control.
 
-For Claude, use **Copy for Claude** and paste the draft in Claude, or configure an Anthropic API account for direct chat. For a separate API, start the guided setup from the project directory.
+### Connect Claude
+
+On the host, open **Ask AI → Connect Claude** or **Connections → Connect Claude**. Create a [Claude developer API key](https://platform.claude.com/keys/api-keys) scoped to one workspace. Paste it into the masked field and choose **Verify and save**. The host checks available models without sending a prompt. Leave the model blank to prefer an available Sonnet model, or enter an exact model ID. API usage is billed separately from Claude subscriptions.
+
+The key stays in macOS Keychain or a private file on other supported POSIX hosts. Choose **Claude** in chat or **Claude API** for briefings, Smart map and standups. Use **Preview with Claude** to inspect selected PRs before grouping them. Choose **Manage Claude → Disconnect** to remove the local key. Revoke it in the Claude Console to disable it everywhere. After replacing a key, review and save any Claude schedule again.
+
+**Copy for Claude** still works without an API key. For a separate company API, start the guided setup from the project directory.
 
 ```sh
 python3 branchview.py --connect-ai
