@@ -11,10 +11,6 @@
   ],
   "github_orgs": [],
   "import_inventory": false,
-  "sessions": {
-    "discover_files": false,
-    "signals": false
-  },
   "features": {
     "Interactive chat": [
       "CHAT-184",

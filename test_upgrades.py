@@ -8,7 +8,7 @@ from unittest.mock import patch
 import branchview as bv
 import backups
 import upgrades
-from session_hook import write_private
+from private_files import write_private
 from test_workspace import WorkspaceServer
 
 
@@ -42,7 +42,7 @@ class TestUpgrades(WorkspaceServer):
         without={'X-Branchview-Host':None}
         self.assertIn('host',self.http('/catalog',headers=without))
         with patch.object(bv,'request') as provider:
-            for path in ('/sessions','/board','/updates','/ai/usage','/snapshot?r=0'):
+            for path in ('/board','/updates','/ai/usage','/snapshot?r=0'):
                 self.http(path,headers=without,status=412)
             for path in ('/board','/backup','/ai/test','/ai/run','/avatar','/repositories'):
                 self.http(path,{'version':0,'tasks':[]},headers=without,status=412)

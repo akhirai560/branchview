@@ -7,13 +7,13 @@ const test=require('node:test')
 const crypto=require('node:crypto').webcrypto
 const {performance}=require('node:perf_hooks')
 const root=path.join(__dirname,'dist')
-const files=['art','sync','workspace','analysis','planner','updates','portability','app']
+const files=['art','sync','workspace','analysis','ask','insights','planner','updates','portability','app']
 function client(live=true){
 const nodes=new Map(),storage=new Map()
 function getElement(key){
  if(key.startsWith('.graph')||key.startsWith('.workmap'))return null
  if(!nodes.has(key))nodes.set(key,{
-   dataset:{},classList:{toggle(){},remove(){},add(){}},innerHTML:'',open:false,
+   dataset:{},classList:{toggle(){},remove(){},add(){},contains(){return false}},innerHTML:'',open:false,
    addEventListener(){},setAttribute(){},focus(){},showModal(){this.open=true},close(){this.open=false}
  })
  return nodes.get(key)
@@ -184,15 +184,7 @@ test('A host change stops model requests and keeps unsaved work available',async
  assert.match(run('syncReport()'),/Download board/)
  assert.equal(run('tasks[0].title'),'Mine')
 })
-test('Sessions include URL-only cards and show independent links',()=>{
- const run=demo()
- run(`tasks=[{id:1,title:'Read docs',url:'https://example.org/article',sessionUrl:'https://example.org/session',due:localDay()}]
- boardFilter='sessions';dueFilter='today'`)
- const html=run('board()')
- assert.match(html,/example.org\/article/)
- assert.match(html,/example.org\/session/)
- assert.match(html,/1 outstanding/)
-})
+
 test('Standup uses titles and omits notes, links and session identifiers',()=>{
  const run=demo()
  const text=run("tasks=[{id:1,title:'Write tests',note:'private note',url:'https://example.org/',session:'secret-session',done:true,completedAt:Date.now()}];standup()")
@@ -260,14 +252,14 @@ test('Failed provider feeds retain the prior snapshot and show a clear warning',
  assert.match(run('syncReport()'),/last successful snapshot/)
  assert.equal(run("connectionLabel('gh')[1]"),'bad')
 })
-test('Activity arriving during an open panel defers board, sessions and feed together',async()=>{
+test('Activity arriving during an open panel defers board and feed together',async()=>{
  const run=client()
  await run(`simulate(30);panel.open=true
- api=async path=>path==='board'?{version:2,tasks:[{id:1,title:'Remote'}]}:path==='sessions'?[{id:'demo'}]:{revision:catalogRevision,events:[],topics:[],briefs:[],people:[],asOf:Date.now(),coverage:{},warnings:[]}
+ api=async path=>path==='board'?{version:2,tasks:[{id:1,title:'Remote'}]}:{revision:catalogRevision,events:[],topics:[],briefs:[],people:[],asOf:Date.now(),coverage:{},warnings:[]}
  refresh()`)
- assert.ok(run('!!delayed&&tasks.length===0&&sessions.length===0&&events.length===30'))
+ assert.ok(run('!!delayed&&tasks.length===0&&events.length===30'))
  run('panel.open=false;applyDelayed()')
- assert.ok(run("!delayed&&tasks[0].title==='Remote'&&sessions[0].id==='demo'&&events.length===0"))
+ assert.ok(run("!delayed&&tasks[0].title==='Remote'&&events.length===0"))
 })
 test('Team update includes filtered features and build health and never contacts a model',()=>{
  const run=demo()
@@ -389,4 +381,472 @@ test('Host backup handles a busy host and requires reloading after a restart',as
  assert.match(run("$('#backupStatus').textContent"),/Reload/)
  await run('createHostBackup(btn)')
  assert.equal(run('calls'),2)
+})
+test('Former subcards display independently and retain due dates',()=>{
+ const run=demo()
+ run("tasks=[{id:1,title:'Launch'},{id:2,title:'QA',parentId:1,due:localDay()}];boardFilter='all'")
+ assert.equal((run('board()').match(/class="ticket"/g)||[]).length,2)
+ assert.doesNotMatch(run('board()'),/subcard|data-move|raiseCard|lowerCard/)
+ assert.match(run("dueFilter='today';board()"),/1 outstanding/)
+ run('removeTask(1)')
+ assert.ok(run('tasks.length===1&&!tasks[0].parentId'))
+})
+test('Concurrent parent removal promotes newly added child',()=>{
+ const run=demo()
+ assert.ok(run("const root={id:1,title:'A'},child={id:2,title:'B',parentId:1};const result=mergeCards([root],[root,child],[]);result.cards.length===1&&!result.cards[0].parentId&&child.parentId===1"))
+})
+test('Compact editor keeps the selected list, reading type and existing card details',()=>{
+ const run=demo()
+ run(`tasks=[];page='work'
+ function submitCard(title,dataset){
+  for(const [k,v] of Object.entries({name:title,url:''}))$('#'+k).value=v
+  panel.onsubmit({preventDefault(){},target:{id:'taskform',dataset}})
+ }
+ submitCard('Release',{lane:'In progress',type:'Read'})
+ const parentId=tasks[0].id
+ submitCard('Deploy',{parent:String(parentId),lane:'Done',type:'Task'})
+ `)
+ assert.ok(run("tasks[1].lane==='In progress'&&tasks[1].type==='Read'&&tasks[0].done&&!tasks[0].parentId"))
+ const html=run("editor(tasks[0],0,false,'')")
+ assert.doesNotMatch(html,/Parent and subcards|id="(stage|kind|priority|due|notes|parentCard|subtitles)"/)
+ assert.doesNotMatch(html,/cardTopic|cardLabels/)
+ run(`Object.assign(tasks[0],{note:'Keep',priority:'High',due:'2030-01-01',position:7,type:'Feature'})
+ const before={...tasks[0]}
+ submitCard('Updated',{id:String(before.id)})`)
+ assert.ok(run("tasks[0].title==='Updated'&&['parentId','note','priority','due','position','type','lane','done','completedAt'].every(k=>before[k]===tasks[0][k])"))
+})
+test('Host offers both provider forms, remembered connections and session fallback',()=>{
+ const run=client()
+ run("canAdd=true;details={github:{keychain:true,urls:[{url:'https://github.com/team/web',remembered:true}]},bitbucket:{keychain:false,urls:[]}}")
+ const gh=run("instructions('gh')")
+ assert.match(gh,/Change token/)
+ assert.match(gh,/data-src="gh"/)
+ assert.match(gh,/Remember connection/)
+ assert.match(gh,/type="password"/)
+ const bb=run("instructions('bb')")
+ assert.match(bb,/bitbucket.org/)
+ assert.doesNotMatch(bb,/Remember connection/)
+ assert.doesNotMatch(run("canAdd=false;instructions('gh')"),/type="password"/)
+})
+
+test('OAuth on the host offers private scope disclosure and a Bitbucket callback',()=>{
+ const run=client()
+ run("canAdd=true;details={oauth:{gh:{},bb:{}}}")
+ assert.match(run("instructions('gh')"),/including write access/)
+ assert.match(run("instructions('bb')"),/8765\/oauth\/bitbucket\/callback/)
+ assert.match(run("instructions('bb')"),/Use MCP with an external assistant/)
+ assert.doesNotMatch(run("canAdd=false;instructions('gh')"),/oauthForm/)
+})
+
+test('Setup wizard leaves saved providers optional and offers both save paths',()=>{
+ const run=client()
+ run("canAdd=true;details={github:{keychain:true},bitbucket:{keychain:true,urls:[{remembered:true,url:'https://bitbucket.org/team/web'}]}}")
+ const panel=run('wizardPanel()')
+ assert.match(panel,/team\/web/)
+ assert.match(panel,/ghToken/)
+ assert.match(panel,/bbEmail/)
+ assert.doesNotMatch(panel,/input[^>]* required/)
+ const choices=run("wizardSelection({names:['gh:example/site']})")
+ assert.match(choices,/Save permanently/)
+ assert.match(choices,/Generate terminal command/)
+ assert.match(choices,/checked/)
+})
+
+test('Setup links to scoped tokens with read permissions and email guidance',()=>{
+ const run=client()
+ const html=run('details={github:{keychain:true},bitbucket:{keychain:true}};wizardPanel()')
+ assert.match(html,/github.com\/settings\/personal-access-tokens\/new\?name=Branchview&amp;contents=read&amp;pull_requests=read&amp;actions=read/)
+ assert.match(html,/id.atlassian.com\/manage-profile\/security\/api-tokens/)
+ for(const scope of ['repository','pullrequest','pipeline'])assert.ok(html.includes('read:'+scope+':bitbucket'))
+ assert.match(html,/Enter your Atlassian email/)
+ assert.doesNotMatch(html,/write:/)
+})
+
+
+test('My work keeps separate checklists and independently completed points',()=>{
+ const run=demo()
+ run("tasks=[{id:1,title:'Ship',topic:'Mobile <v1>',labels:['Design'],checklists:[{title:'QA',items:[{text:'Sign in',done:false}]},{title:'Launch',items:[{text:'Deploy',done:false}]}]}];boardFilter='all';dueFilter='all'")
+ assert.doesNotMatch(run('board()'),/Mobile &lt;v1&gt;|Design/)
+ run("checkPoint('1:0:0')")
+ assert.equal(run("localRead('',[])[0].checklists[0].items[0].done"),true)
+ assert.ok(run('!tasks[0].checklists[1].items[0].done&&!tasks[0].done'))
+ assert.match(run("boardQuery='deploy';board()"),/QA progress/)
+ assert.doesNotMatch(run("boardQuery='unrelated';board()"),/QA progress/)
+ assert.match(run("boardQuery='';handleBoardAction('pointHide','1','0');board()"),/Show all/)
+ assert.doesNotMatch(run('board()'),/Sign in/)
+})
+test('Copy, archive and restore preserve independent checklist values and custom columns',()=>{
+ const run=demo()
+ run("tasks=[{id:1,title:'Release',checklists:[{title:'QA',items:[{text:'Check',done:false}]}]}];setColumn(tasks[0],'Final QA');cardOperation('duplicate',1)")
+ assert.equal(run('tasks.length'),2)
+ assert.ok(run("tasks.every(t=>columnOf(t)==='Final QA'&&!t.done)"))
+ run("checkPoint(tasks[0].id+':0:0');cardOperation('archiveCard',1)")
+ assert.equal(run('tasks[1].checklists[0].items[0].done'),false)
+ assert.equal(run("(board().match(/class=\"ticket\"/g)||[]).length"),1)
+ assert.match(run('showArchive=true;board()'),/Restore/)
+ run("cardOperation('archiveCard',1);showArchive=false;reposition(tasks[1],tasks.map(t=>t.id),tasks[0].id,false)")
+ assert.equal(run('tasks[1].position'),0)
+ assert.match(run('board()'),/Final QA/)
+})
+
+test('Work map keeps hidden people out of both views and preserves the activity feed',()=>{
+ const run=client()
+ run("simulate(3);topics[1]='Unassigned · team/service-2';mapHidden.add('Dev 0');saveMapPeople()")
+ assert.equal(run("localRead('.mapHidden',[])[0]"),'Dev 0')
+ assert.equal(run('subset().length'),3)
+ assert.match(run('mapPeoplePanel()'),/data-map-person="Dev 0" >/)
+ for(const mode of ['map','list']){
+  const html=run("mode='"+mode+"';mapCard(subset())")
+  assert.doesNotMatch(html,/Dev 0|service-1|ENG-0/)
+  assert.match(html,/Unassigned · service-2/)
+  assert.match(html,/title="team\/service-2"/)
+  assert.doesNotMatch(html,/>team\/service-2</)
+ }
+ assert.match(run("people.forEach(n=>mapHidden.add(n));mapCard(subset())"),/Show everyone/)
+})
+
+test('My work keeps the board separate from Reading list',()=>{
+ const run=demo()
+ const board=run("tasks=[];boardFilter='all';board()")
+ assert.doesNotMatch(board,/Coding sessions|Keep learning|Manage updates|Browse new posts|boardextra|data-do="board:/)
+ assert.match(board,/Add a card to To do/)
+ assert.match(run("boardQuery='missing';board()"),/No cards match these filters.*Clear filters/)
+ run("resetBoardFilters()")
+ assert.match(run("boardFilter='read';board()"),/Browse new posts/)
+})
+
+test('Restoring a parent brings back its subcards without extra restore actions',()=>{
+ const run=demo()
+ const archive=run("tasks=[{id:1,title:'Launch',archived:true},{id:2,title:'QA',parentId:1}];showArchive=true;board()")
+ assert.match(archive,/archiveCard:1/)
+ assert.doesNotMatch(archive,/archiveCard:2/)
+ const restored=run("cardOperation('archiveCard',1);showArchive=false;board()")
+ assert.match(restored,/Launch/)
+ assert.match(restored,/QA/)
+})
+
+test('Moving a search result preserves the positions of hidden peers in the full order',()=>{
+ const run=demo()
+ run("tasks=[{id:1,title:'Alpha',position:0},{id:2,title:'Other',position:1},{id:3,title:'Alpha two',position:2}];boardQuery='alpha';move(3,0,1,false)")
+ assert.equal(run("tasks.slice().sort(compareCards).map(x=>x.id).join(',')"),'3,1,2')
+ assert.equal(run("new Set(tasks.map(t=>t.position)).size"),3)
+})
+
+test('Cancel discarding a card draft on Escape, backdrop, Back and Close',()=>{
+ const run=demo()
+ run(`let prompts=0, prevented=false
+ const confirm=()=>{prompts++;return false}
+ panel.showModal()
+ const form=$('#taskform')
+ form.id='taskform'
+ panel.oninput({target:{form}})
+ panel.oncancel({preventDefault(){prevented=true}})
+ panel.getBoundingClientRect=()=>({left:10})
+ dismissOutside({target:panel,clientX:1,preventDefault(){},stopImmediatePropagation(){}})
+ for(const op of ['back','close'])document.onclick({target:{closest:()=>({dataset:{do:op}})}})`)
+ assert.equal(run('prompts'),4)
+ assert.ok(run('prevented&&panel.open&&form.dataset.modified'))
+})
+
+test('Sidebar ranks at most five active tracked repos and retains the full catalog',()=>{
+ const run=client()
+ run(`simulate(8);scopes[0]='hidden';scopes[1]='quiet';events.push({...events[7],time:1},{...events[6],day:7});shell()`)
+ assert.deepEqual(portable(run('sidebarRepos()')),[7,2,3,4,5])
+ const html=run("$('#sidebar').innerHTML")
+ assert.equal((html.match(/data-do="openrepo:/g)||[]).length,5)
+ assert.match(html,/All repositories<\/span><em>500/)
+ assert.doesNotMatch(html,/go:sessions/)
+ assert.equal(run('events=[];sidebarRepos().length'),0)
+})
+test('Legacy cards retain ordinary links without session controls',()=>{
+ const run=demo()
+ const html=run("const oldCard={id:1,title:'Old',session:'demo0',sessionUrl:'https://example.org/session',url:'https://example.org/article'};taskCard(oldCard)+editor(oldCard,0,false)")
+ assert.match(html,/example.org\/article/)
+ assert.doesNotMatch(html,/session/i)
+})
+
+test('Map accepts 100 per column and repository filtering also updates List',()=>{
+ const run=client()
+ run(`simulate(101);people=events.map((e,i)=>'Person '+i);events.forEach((e,i)=>{e.r=i;e.p=i;scopes[i]='watch'});prepareFeatures(subset())`)
+ assert.ok(run("tooLarge(subset())"))
+ run("mapHiddenRepos.add(repoKey(100));saveMapRepos()")
+ assert.equal(run('mapEvents(subset()).length'),100)
+ assert.equal(run('(mapCard(subset()).match(/data-node=/g)||[]).length'),300)
+ assert.match(run("mapReposPanel()"),/data-map-repo="gh:team\/service-101" >/)
+ assert.equal(run("mode='list';mapCard(subset()).includes('ENG-100<')"),false)
+ assert.equal(run("localRead('.mapHiddenRepos',[]).length"),1)
+ assert.equal(run("subset().length"),101)
+})
+
+test('Inline checklist changes keep completion and persist, including a first checklist',()=>{
+ const run=demo()
+ run(`tasks=[{id:1,title:'ship'}];page='work';const confirm=()=>true
+ function writePoint(key,text){
+  inlineAction(key.endsWith('new')?'pointAdd':'pointEdit',key)
+  pointDrafts.get(key).text=text
+  inlineAction('pointSave',key)
+ }
+ writePoint('1:0:new','Run');checkPoint('1:0:0');writePoint('1:0:0','Run tests')`)
+ assert.deepEqual(portable(run("localRead('',[])[0].checklists[0].items")),[{text:'Run tests',done:true}])
+ run("writePoint('1:0:new','Release');inlineAction('pointRemove','1:0:0')")
+ assert.equal(run("tasks[0].checklists[0].items[0].text"),'Release')
+ assert.match(run('board()'),/0 \/ 1/)
+})
+
+test('Priority sorting preserves manual positions and legacy lanes',()=>{
+ const run=demo()
+ run("tasks=[{id:1,title:'first',lane:'Needs me',priority:'P5',position:0,url:'https://example.org'},{id:2,title:'urgent',lane:'On hold',priority:'P1',position:1}]")
+ assert.equal(run("columnOf(tasks[0])"),'On hold')
+ assert.ok(run("board().indexOf('>First<')<board().indexOf('>Urgent<')"))
+ run("handleBoardAction('autoPriority')")
+ assert.ok(run("board().indexOf('>Urgent<')<board().indexOf('>First<')"))
+ assert.ok(run("localRead('.autoPriority',false)"))
+ assert.match(run("taskCard(tasks[0])"),/First<.*ticketActions.*priorityPicker.*ticketLink/s)
+ run("handleBoardAction('autoPriority')")
+ assert.equal(run('tasks.slice().sort(compareCards)[0].id'),1)
+})
+
+test('Ask AI keeps context explicit, separates providers and escapes replies',()=>{
+ const run=client()
+ run("simulate(4);canAdd=true;tasks=[{title:'Draft',id:1,priority:'P1',note:'PRIVATE BOARD NOTE',url:'https://private.test/'},{id:2,title:'Done',done:true}]")
+ assert.match(run('askPanel()'),/Ask a question/)
+ assert.equal(run("askChats.chatgpt.draft"),'')
+ run("askContext('cards',true)")
+ assert.match(run("askChats.chatgpt.draft"),/P1 · To do · Draft/)
+ assert.doesNotMatch(run("askChats.chatgpt.draft"),/PRIVATE|private.test|Done/)
+ assert.equal(run("askChats.api.draft"),'')
+ assert.ok(run("askAccount={state:'waiting',url:'https://auth.openai.com.evil.invalid'};!askLoginURL()"))
+ assert.ok(run("askAccount={state:'disconnected'};askStatus().includes('Continue with ChatGPT')"))
+ run("panel.open=true;stack=['ask'];askChats.chatgpt.messages=[{role:'assistant',content:'<img onerror=x>'}];askDraw()")
+ assert.match(run("$('#askLog').innerHTML"),/&lt;img/)
+ assert.doesNotMatch(run("canAdd=false;askPanel()"),/askSend/)
+})
+
+test('Phone pairing shows local QR and separate code, then removes both when paired',()=>{
+ const run=demo()
+ assert.match(run('phoneView({needsSetup:true})'),/Create certificate/)
+ const html=run("phoneView({url:'https://192.168.1.5:8766/',pin:'0423',qr:'iVBOR',seconds:290})")
+ assert.match(html,/data:image\/png;base64,iVBOR"/)
+ assert.match(html,/0423/)
+ assert.match(html,/Stop phone access/)
+ assert.doesNotMatch(run('phoneView({paired:true})'),/data:image|0423/)
+})
+
+test('Smart map respects visible people and repo eligibility, keeps original names and escapes model text',()=>{
+ const run=client()
+ run('simulate(6);canAdd=true;eligible=new Set([0,1,2]);mapHidden.add(people[2])')
+ assert.equal(run("insightRows('map').length"),2)
+ assert.match(run("insightPrefs('daily').mode='team';dailyBrief()"),/2 eligible events/)
+ run("smartResult={key:insightKey(insightRows('map')),names:{0:'<New>',1:'Other'},edges:[{from:0,to:1,why:'<script>'}]}")
+ const html=run('mapCard(subset())')
+ assert.match(html,/&lt;New&gt;/)
+ assert.match(html,/depends on/)
+ assert.match(html,/&lt;script&gt;/)
+ assert.equal(run('topics[0]'),'ENG-0')
+ assert.doesNotMatch(run('mapHidden.add(people[1]);mapCard(subset())'),/depends on/)
+ assert.match(run('standup()'),/Schedule standup/)
+ assert.equal(run('canAdd=false;dailyBrief()+standupTools()'),'')
+})
+
+test('Standup drawer loads the host schedule and keeps generated drafts separate from edits',async()=>{
+ const run=client()
+ await run(`canAdd=true;$('#standupDraft').value='My own edits'
+ globalThis.fetch=async()=>({ok:true,status:200,json:async()=>({
+  days:[1,3],enabled:true,time:'15:45',zone:'IST',provider:'chatgpt',
+  generated:'2026-12-28T15:45:00+05:30',draft:'Review <unsafe>'
+ })})
+ loadStandup()`)
+ assert.equal(run("$('#scheduleBadge').textContent"),'15:45 · IST')
+ assert.match(run("$('#scheduleSettings').innerHTML"),/type="time" id="scheduleTime" value="15:45"/)
+ assert.match(run("$('#scheduleSettings').innerHTML"),/value="3" checked/)
+ assert.match(run("$('#lastDraft').innerHTML"),/Review &lt;unsafe&gt;/)
+ assert.equal(run("$('#standupDraft').value"),'My own edits')
+})
+
+test('Cards appear before slow repository feeds and cached results offer an explicit fetch',async()=>{
+ const run=client()
+ await run(`simulate(3);canAdd=true;page='work'
+ let finishFeed,pathSent
+ api=path=>{
+  if(path==='board')return Promise.resolve({version:3,tasks:[{id:1,title:'From phone'}]})
+  pathSent=path
+  return new Promise(resolve=>finishFeed=resolve)
+ }
+ const inflight=refresh()
+ Promise.resolve().then(()=>Promise.resolve())`)
+ assert.ok(run("busy&&$('#content').innerHTML.includes('From phone')"))
+ await run("const sampleFeed={revision:catalogRevision,events:[],topics:[],briefs:[],people:[],asOf:Date.now(),coverage:{},warnings:[]};finishFeed({...sampleFeed,cached:true});inflight")
+ assert.match(run('syncReport()'),/Fetch latest/)
+ assert.match(run("$('#toast').textContent"),/cached activity/)
+ await run("const forced=refresh(true);finishFeed(sampleFeed);forced")
+ assert.match(run('pathSent'),/fresh=1/)
+ assert.doesNotMatch(run('syncReport()'),/Fetch latest/)
+})
+test('Watching cards avoids provider calls and preserves unsaved changes',async()=>{
+ const run=client()
+ await run(`simulate(3);page='work';const calls=[]
+ api=async path=>{calls.push(path);return {version:9,tasks:[{id:1,title:'Remote'}]}}
+ checkCards()`)
+ assert.equal(run("tasks[0].title"),'Remote')
+ await run("pending.dirty=true;tasks[0].title='Local';checkCards()")
+ assert.equal(run("tasks[0].title"),'Local')
+ assert.equal(run("calls.join(',')"),'board?version=0')
+})
+test('Phone refresh distinguishes expired pairing from Wi-Fi loss',async()=>{
+ const run=client()
+ await run(`simulate(2);canAdd=false
+ api=async path=>{if(path==='board')return {version:0,tasks:[]};throw new Error('403')}
+ refresh()`)
+ assert.match(run('queuedStatus'),/Pairing ended/)
+ await run("api=async()=>{throw new Error('Failed to fetch')};refresh()")
+ assert.match(run('queuedStatus'),/Wi-Fi/)
+})
+
+test('Calendar filters use local midnight and 6 PM on the prior calendar date',()=>{
+ const run=client()
+ const at=run('const clock=new Date(2026,2,8,11,45);dateWindow(3,clock)[0]')
+ assert.equal(at,new Date(2026,2,7,18).getTime())
+ assert.deepEqual(portable(run('dateWindow(1,clock)')),[+new Date(2026,2,7),+new Date(2026,2,8)])
+ assert.deepEqual(portable(run('dateWindow(0,clock)')),[+new Date(2026,2,8),0])
+ assert.deepEqual(portable(run('dateWindow(2,clock)')),[+new Date(2026,2,2),0])
+ run('simulate(3);period=3;const startAt=dateWindow()[0];events[0].time=startAt-1;events[1].time=startAt')
+ assert.equal(run("subset().map(e=>e.p).join(',')"),'1,2')
+})
+
+test('Opening My work reads only local data and first activity visit sends selected dates',async()=>{
+ const run=client()
+ await run(`const requests=[];watchCards=()=>{};window.scrollTo=()=>{}
+ api=async path=>{
+  requests.push(path)
+  if(path==='catalog')return {repos:[['team/app','gh']],scopes:['watch'],host:'one',revision:'a',aiSettings:{grouping:{ready:false}},canAdd:true,connections:{github:{urls:[{remembered:true}]}}}
+  if(path==='board')return {tasks:[],version:0}
+  return {revision:catalogRevision,events:[],topics:[],briefs:[],people:[],asOf:Date.now(),coverage:{},warnings:[]}
+ }
+ start()`)
+ assert.equal(run("requests.join(',')"),'catalog,board')
+ await run("period=1;openPage('pulse');Promise.resolve().then(()=>Promise.resolve())")
+ assert.equal(run("requests.filter(p=>p.startsWith('snapshot?')).length"),1)
+ assert.match(run("requests.find(p=>p.startsWith('snapshot?'))"),/since=\d+&until=\d+/)
+})
+
+test('A full refresh shows builds once and the next scheduled check only requests PRs',async()=>{
+ const run=client()
+ await run(`simulate(3);canAdd=true;remember('.prOnly',false);initScopes(scopes)
+ const feeds=[]
+ api=async path=>{
+  if(path==='board')return {tasks:[],version:0}
+  feeds.push(path)
+  return {revision:catalogRevision,events:[{kind:'build',r:0,p:0,t:0,time:Date.now(),title:'Compile',status:'Passed',ref:'check'}],topics:['Release'],briefs:[{}],people:['Test'],asOf:Date.now(),coverage:{},warnings:[]}
+ }
+ refresh()`)
+ assert.match(run('feeds[0]'),/prs=1/)
+ assert.match(run('builds(subset())'),/Full refresh/)
+ await run('refresh(false,true)')
+ assert.doesNotMatch(run('feeds[1]'),/prs=1/)
+ assert.ok(run("!prOnly&&!isStale()&&subset().some(e=>e.kind==='build')"))
+ assert.match(run("panelContent('demo')[1]"),/Full refresh/)
+ await run("let scheduled;cadence=10;setTimeout=(f,ms)=>{if(ms===600000)scheduled=f};scheduleNext();scheduled();Promise.resolve().then(()=>Promise.resolve())")
+ assert.match(run('feeds[2]'),/prs=1/)
+ assert.ok(run("prOnly&&!isStale()&&!subset().some(e=>e.kind==='build')"))
+})
+test('A host PR restriction suppresses the one-time full refresh',async()=>{
+ const run=client()
+ await run(`simulate(3);forcePRs=true;prOnly=true;let sent
+ api=async path=>{
+  if(path==='board')return {tasks:[],version:0}
+  sent=path
+  return {revision:catalogRevision,events:[],topics:[],briefs:[],people:[],asOf:Date.now(),coverage:{},warnings:[]}
+ }
+ refresh(false,true)`)
+ assert.match(run('sent'),/prs=1/)
+ assert.doesNotMatch(run("panelContent('demo')[1]+builds([])+$('header').innerHTML"),/refresh:full/)
+})
+
+test('Briefing and standup remember distinct scopes and custom filters independently',()=>{
+ const run=client()
+ run('simulate(4);canAdd=true;eligible=new Set([0,1,2,3]);events[0].mine=true;events[1].reason="Assigned to you"')
+ assert.equal(run("insightPrefs('daily').mode"),'mine')
+ assert.equal(run("insightPrefs('standup').mode"),'mine')
+ assert.equal(run("insightRows('daily').map(e=>e.ref).join()"),'pr0,pr1')
+ run("remember('.insightScope.daily',{mode:'custom',people:['Dev 2'],repos:[repoKey(2)]});delete scopePrefs.daily")
+ assert.equal(run("insightRows('daily').map(e=>e.ref).join()"),'pr2')
+ assert.equal(run("insightRows('standup').length"),2)
+ assert.equal(run("mapHidden.add('Dev 2');insightRows('daily').length"),0)
+ assert.match(run("scopeControls('standup')"),/Add other names you use\./)
+ assert.doesNotMatch(run("standup()+dailyBrief()+insightPanel('map')"),/Review inputs|previewInsight/)
+})
+
+test('Personal button always generates mine in one call, even with Team remembered',async()=>{
+ const run=client()
+ await run(`simulate(3);canAdd=true;eligible=new Set([0,1,2]);events[1].mine=true
+ insightPrefs('standup').mode='team'
+ const calls=[]
+ globalThis.fetch=async(url,options)=>{
+   calls.push(JSON.parse(options.body))
+   return {ok:true,status:200,json:async()=>({text:'Done'})}
+ }
+ $('#insightProvider-standup').value='chatgpt'
+ requestInsight('standup',{})`)
+ assert.equal(run("calls.length"),1)
+ assert.equal(run("calls[0].generate"),true)
+ assert.equal(run("calls[0].scope.mode"),'mine')
+ assert.equal(run("calls[0].rows.map(row=>row[0]).join()"),'pr1')
+ assert.match(run('standupTools()'),/Generate team standup/)
+ await run("requestInsight('standup',{},'team')")
+ assert.equal(run('calls[1].scope.mode'),'team')
+ assert.equal(run('calls[1].rows.length'),3)
+ assert.equal(run("localRead('.insightScope.standup',{}).mode"),'team')
+})
+
+test('Independent actions share a wrapping group in AI, phone and provider panels',()=>{
+ const run=client()
+ run("canAdd=true;details.oauth={gh:{login:'demo',selected:[]}}")
+ for(const kind of ['map','standup']){
+  const html=run("insightPanel('"+kind+"')")
+  assert.match(html,new RegExp('class="actionGroup" id="'+kind+'Actions">.*Generate .*Connect ChatGPT</button></div>'))
+ }
+ assert.match(run('phoneView({error:"Offline"})'),/class="actionGroup">.*Check again.*Stop phone access/)
+ assert.match(run("oauthPanel('gh')"),/class="actionGroup">.*Choose repositories.*Disconnect/)
+})
+
+test('Team pulse omits the AI brief shortcut',()=>{
+ const run=demo()
+ assert.doesNotMatch(run("page='pulse';headline(subset())"),/AI brief|data-do="ai"/)
+})
+
+test('Local briefing filters sources, escapes titles and keeps personal cards out of team drafts',async()=>{
+ const run=client()
+ await run(`simulate(3);canAdd=true;eligible=new Set([0,1,2]);events[1].title='<b>Review</b>'
+ tasks=[{title:'Personal',done:true,completedAt:Date.now()}]
+ source='gh';insightPrefs('daily').mode='team'
+ generateDaily()`)
+ const html=run('dailyBrief()')
+ assert.match(html,/&lt;b&gt;Review&lt;\/b&gt;/)
+ assert.doesNotMatch(html,/Personal|ENG-0/)
+ assert.match(html,/ENG-2/)
+ await run("insightPrefs('daily').mode='mine';generateDaily()")
+ assert.match(run('dailyBrief()'),/Personal/)
+})
+test('A dashboard redraw keeps the request pending and installs the reply once',async()=>{
+ const run=client()
+ run(`simulate(2);canAdd=true;eligible=new Set([0,1]);dailyProvider='chatgpt';insightPrefs('daily').mode='team'
+ let resolve,calls=0
+ globalThis.fetch=()=>{calls++;return new Promise(done=>resolve=()=>done({ok:true,json:async()=>({text:'Draft received'})}))}
+ const sending=generateDaily();mode='list';render();generateDaily();void 0`)
+ assert.match(run('dailyBrief()'),/Generating…/)
+ assert.equal(run('calls'),1)
+ await run('resolve();sending')
+ assert.match(run('dailyBrief()'),/Draft received/)
+ assert.doesNotMatch(run('dailyBrief()'),/Generating…/)
+})
+test('Briefings reject late replies after filtering and clear obsolete empty notices',async()=>{
+ const run=client()
+ await run(`simulate(2);canAdd=true;eligible=new Set([0,1]);dailyProvider='chatgpt';insightPrefs('daily').mode='team'
+ globalThis.fetch=async()=>{source='gh';return {ok:true,json:async()=>({text:'Wrong source'})}}
+ generateDaily()`)
+ assert.match(run('dailyBrief()'),/Activity changed/)
+ assert.doesNotMatch(run('dailyBrief()'),/Wrong source/)
+ await run("mapHidden.add('Dev 1');generateDaily()")
+ assert.match(run('dailyBrief()'),/No matching activity/)
+ assert.doesNotMatch(run("mapHidden.clear();dailyBrief()"),/No matching activity/)
 })

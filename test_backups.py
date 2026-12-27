@@ -71,6 +71,20 @@ class BackupTests(unittest.TestCase):
             for path in (self.target,self.target/'signals'):
                 self.assertEqual(stat.S_IMODE(path.stat().st_mode),0o700)
 
+    def test_backup_preserves_topics_lists_and_checklist_progress(self):
+        group=dict(title='QA',items=[dict(text='Run tests',done=True),dict(text='Smoke test',done=False)])
+        card=dict(id=3,title='Deploy',topic='Release',labels=['Infra'],listId='Ready to ship',
+                  position=7.5,archived=True,checklists=[group])
+        board=self.files['board.json']
+        board['tasks'].append(card)
+        self.write('board.json',board)
+        self.roundtrip()
+        self.assertEqual(json.loads((self.target/'board.json').read_text()),board)
+        group['items'][0]['extra']=True
+        self.crafted([('board.json',json.dumps(board).encode())])
+        with self.assertRaises(ValueError):
+            verify_backup(self.archive)
+
     def test_empty_destination_and_legacy_board(self):
         source=self.root/'legacy'
         source.mkdir()

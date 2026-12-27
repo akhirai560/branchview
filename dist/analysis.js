@@ -1,5 +1,5 @@
 'use strict'
-const providers={openai:'OpenAI Chat Completions',responses:'OpenAI Responses',anthropic:'Anthropic Messages',azure:'Azure OpenAI v1',ollama:'Ollama'}
+const providers={chatgpt:'ChatGPT',openai:'OpenAI Chat Completions',responses:'OpenAI Responses',anthropic:'Anthropic Messages',azure:'Azure OpenAI v1',ollama:'Ollama'}
 const formats={
  openai:['https://gateway.example.invalid/v1/chat/completions','approved-model'],
  responses:['https://gateway.example.invalid/v1/responses','approved-model'],
@@ -57,7 +57,8 @@ function aiSettings(){
  ${m.ready&&canAdd?'<p>Test with one fictional PR. The model receives only sample text. This may count towards your API usage.</p>'+action('testAI',ic('plug',16)+'Test connection','outline')+'<p class="'+style+'" role="status" id="testStatus">'+esc(result)+'</p>':''}
  ${m.ready&&auto?'<p>Automatic analysis is enabled for approved repositories. Refreshes, including scheduled ones on this host, can send activity to the endpoint.</p>':''}
  ${m.ready&&autoBlocked?'<p class="bad">Automatic analysis needs an explicit ai_repositories list in config.json. Refresh will use local grouping.</p>':''}
- <h3>Connect for this session</h3>
+ ${live&&canAdd?'<h3>ChatGPT plan</h3><p>Sign in from your browser to ask questions or group selected PRs. You choose when to send each request.</p>'+action('ask',ic('sparkle',16)+'Open Ask AI','outline'):''}
+ <h3>Configure a separate API</h3>
  <p>On the computer running Branchview, stop the app and enter this command from its folder. Choose a provider and model. The terminal hides your API key and keeps it in memory until you stop the app.</p>
  <label>Terminal command<input id="guidedSetup" class="monospace" readonly value="python3 branchview.py --connect-ai"></label>
  ${action('copy:guidedSetup',ic('copy',15)+'Copy command','outline compact')}
@@ -190,7 +191,7 @@ function aiPanel(){
  ${previousSnapshot?'<div class="undoanalysis"><span>'+esc(analysisVia)+'</span>'+action('undoAI',ic('rotate',15)+'Undo grouping','textlink')+'</div>':''}
  ${digest?'<div class="digestlist">'+digest+'</div>':empty('No PRs in this view.')}
  <div class="tags">${n?action('pickPRs',ic('list',17)+'Select PRs','primary'):action('repos','Manage repositories','outline')}${digest?action('teamUpdate',ic('clipboard',16)+'Draft update','outline'):''}</div>
- ${n?'<p>Choose up to 60 PRs. Group them by hand, use an approved chat, or review one API request before sending.</p>':''}
+ ${n?'<p>Choose up to 60 PRs. Group them by hand, use ChatGPT, or review an API request before sending.</p>':''}
  ${saved.length?'<div class="undoanalysis"><span>'+label(saved.length,'feature')+' saved in this browser</span>'+action('forgetNames','Forget saved names','textlink')+'</div><p id="savedStatus" role="status">Forgetting a set takes effect at the next refresh.</p>':''}
  <p>Assignments, alerts and your board stay the same.</p></div>`
 }
@@ -283,13 +284,15 @@ function inspectSelection(){
 function reviewAI(){
  const count=analysis.rows.length,m=aiSettingsState.grouping
  const allowed=live&&m.ready&&canAdd&&!isStale()&&!staleHost&&!refreshFailed
- const summary=`<b>${label(count,'PR')} selected</b><p>Titles, status and numbered repository aliases. No author fields, session data, credentials or board notes are attached. Check the text for confidential details.</p>`
+ const summary=`<b>${label(count,'PR')} selected</b><p>Titles, status and numbered repository aliases. No author fields, credentials or board notes are attached. Check the text for confidential details.</p>`
+ const plan=live&&canAdd&&!isStale()&&!staleHost&&!refreshFailed?
+  '<div class="tags">'+action('previewPlan',ic('eye',16)+'Preview with ChatGPT','outline')+action('ask','Connect or manage ChatGPT','textlink')+'</div><p>Review the selected PRs before using your ChatGPT plan.</p>':''
  const box=allowed?`<div class="endpoint"><b>${esc(providers[m.provider])}</b><small>${esc(m.host)} · ${esc(m.model)}</small></div>
  <label class="lean"><input type="checkbox" data-extra="branch" ${analysis.fields.includes('branch')?'checked':''}>Include branches</label>
  ${aiSettingsState.descriptions?'<label class="lean"><input type="checkbox" data-extra="description" '+(analysis.fields.includes('description')?'checked':'')+'>Include up to 400 description characters</label>':''}
  ${action('previewAPI',ic('eye',16)+'Inspect API request','primary')}<p>Inspection runs on your host. The model is contacted only after you approve the preview.</p>`:
  `<p>${!live?'Try a sample response to preview the workflow. The demo never sends a prompt.':refreshFailed?'Refresh to confirm the current snapshot.':isStale()?'Refresh to match the new selection.':!canAdd?'API analysis is available from the host computer.':'Use an approved chat or configure a host endpoint.'}</p>${!live?action('sampleAI',ic('sparkle',16)+'Try sample response','primary'):action('setup:ai','AI settings','outline')}`
- return `<div class="pad inspect">${summary}${inspectSelection()}${box}<hr><h3>Use an approved chat</h3><p>Review and copy this prompt. Paste the JSON reply below. Checking the reply stays in this browser.</p>
+ return `<div class="pad inspect">${summary}${inspectSelection()}${plan}${box}<hr><h3>Use an approved chat</h3><p>Review and copy this prompt. Paste the JSON reply below. Checking the reply stays in this browser.</p>
  <label>Editable prompt<textarea id="prompt" rows="6" class="monospace">${esc(analysis.editedPrompt||chatPrompt())}</textarea></label>
  ${action('copy:prompt',ic('copy',15)+'Copy prompt','outline compact')}
  <label>Chat response<textarea id="pasteAI" rows="5" class="monospace" maxlength="180000" placeholder="Paste JSON here">${esc(analysis.pasted)}</textarea></label>
@@ -493,20 +496,21 @@ function apiPreview(){
  const preview=analysis.apiPreview,m=preview.profile||aiSettingsState.grouping
  const available=preview.cached||preview.usage?.available!==false
  return `<div class="pad inspect"><div class="endpoint"><b>${esc(providers[m.provider])}</b><small>${esc(m.host)} · ${esc(m.model)}</small></div>
- <p>${label(preview.records.length,'PR')} · ${preview.size.toLocaleString()} bytes of PR data. ${preview.cached?'An identical result was recently cached. If it has expired, verify the request again.':available?'One request may be billed by your provider.':'The local limit prevents sending this request.'}</p>
+ <p>${label(preview.records.length,'PR')} · ${preview.size.toLocaleString()} bytes of PR data. ${preview.cached?'An identical result was recently cached. If it has expired, verify the request again.':available?(m.provider==='chatgpt'?'This uses your ChatGPT plan allowance.':'One request may be billed by your provider.'):'The local limit prevents sending this request.'}</p>
  <p>${esc(usageText(preview.usage))}</p>
  <details><summary>Model instructions</summary><p>${esc(preview.system)}</p></details>
  <label>Exact PR data<textarea class="monospace" readonly rows="12">${esc(preview.body)}</textarea></label>
- <div class="tags">${available?action('sendAI',ic('sparkle',16)+(preview.cached?'Use cached result':'Send to model'),'primary'):action('setup:ai','View AI settings','outline')}${action('back','Cancel','outline')}</div>
+ <div class="tags">${available?action('sendAI',ic('sparkle',16)+(preview.cached?'Use cached result':m.provider==='chatgpt'?'Send to ChatGPT':'Send to model'),'primary'):action('setup:ai','View AI settings','outline')}${action('back','Cancel','outline')}</div>
  <p role="status" id="analysisStatus"></p></div>`
 }
-async function useModel(btn,send){
+async function useModel(btn,send,plan=false){
  if(analysisBusy)return
  const request={asOf:last.getTime(),refs:analysis.rows.map(e=>e.ref),extra:analysis.fields}
  if(send){
   request.signature=analysis.apiPreview.signature
   request.cachedOnly=analysis.apiPreview.cached
  }
+ if(plan||send&&analysis.apiPreview.profile?.provider==='chatgpt')request.provider='chatgpt'
  const owner=analysis,status=$('#analysisStatus')
  btn.disabled=true;analysisBusy=true
  status.textContent=send?'Waiting for the model…':'Preparing a local preview…'
@@ -545,6 +549,7 @@ function analysisAction(op,a,b,btn){
   case 'splitPR':separatePR(+a,+b);break
   case 'applyAI':applyGrouping();break
   case 'undoAI':undoGrouping();break
+  case 'previewPlan':useModel(btn,false,true);break
   case 'previewAPI':case 'sendAI':useModel(btn,op==='sendAI');break
   default:return false
  }

@@ -10,9 +10,10 @@ class KeychainError(Exception):
 
 
 class Keychain:
-    service = b'com.akhirai560.branchview.bitbucket'
-
-    def __init__(self, home):
+    def __init__(self, home, provider='bitbucket'):
+        if provider not in ('bitbucket', 'github', 'oauth-gh', 'oauth-bb', 'chatgpt'):
+            raise ValueError('Unknown Keychain service')
+        self.service = ('com.akhirai560.branchview.' + provider).encode()
         self.account = hashlib.sha256(str(Path(home).resolve()).encode()).hexdigest().encode()
         self.sec = c.CDLL('/System/Library/Frameworks/Security.framework/Security')
         self.cf = c.CDLL('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation')

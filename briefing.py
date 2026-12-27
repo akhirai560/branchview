@@ -76,7 +76,7 @@ def minimize(text,limit):
     return text[:limit]
 
 
-def prepare(payload,snapshot,selected,config):
+def prepare(payload,snapshot,selected,config,profile=None,generation=""):
     if not isinstance(payload,dict) or set(payload)-{'asOf','refs','extra','signature','cachedOnly'}:
         raise ValueError('Invalid selection')
     refs=payload.get('refs')
@@ -105,8 +105,8 @@ def prepare(payload,snapshot,selected,config):
             rec[key]=minimize(event.get(key,''),400 if key=='description' else 120)
         records.append(rec)
     data=json.dumps(records,ensure_ascii=False,separators=(',',':'))
-    endpoint=options['grouping']
-    fingerprint=json.dumps([os.getenv('BV_AI_URL'),endpoint,SYSTEM,data],ensure_ascii=False)
+    endpoint=profile or options['grouping']
+    fingerprint=json.dumps([os.getenv('BV_AI_URL'),endpoint,generation,SYSTEM,data],ensure_ascii=False)
     batch=hashlib.sha256(fingerprint.encode()).hexdigest()
     sig=hashlib.sha256(json.dumps([batch,refs,snapshot['asOf'],snapshot.get('host'),snapshot.get('revision')]).encode()).hexdigest()
     return dict(records=records,system=SYSTEM,body=data,signature=sig,size=len(data.encode()),batch=batch,profile=endpoint)
@@ -117,7 +117,7 @@ def preview(batch):
     return {**{k:v for k,v in batch.items() if k!='batch'},'cached':bool(hit and time.monotonic()-hit[0]<TTL)}
 
 
-def run(batch,payload,request,current=None):
+def run(batch,payload,request,current=None,plan=None):
     if (not isinstance(payload.get('signature'),str) or not payload['signature'].isascii()
             or not secrets.compare_digest(batch['signature'],payload['signature'])):
         raise LookupError()
@@ -134,7 +134,8 @@ def run(batch,payload,request,current=None):
         count=len(batch['records'])
         if current is not None and not current():
             raise LookupError()
-        reply=ask(batch['body'],min(8192,768+count*165),request)
+        reply=(ai_gateway.parse_object(plan(batch['body'])) if plan else
+               ask(batch['body'],min(8192,768+count*165),request))
         groups=validate_reply(reply,count)
         if current is not None and not current():
             raise LookupError()
